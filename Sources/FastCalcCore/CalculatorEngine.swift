@@ -231,13 +231,19 @@ public final class CalculatorEngine: @unchecked Sendable {
     public func enqueueTotalizerIfNeeded() -> Decimal? {
         guard totalizer != 0 else { return nil }
         let enqueued = totalizer
-        totalizerFIFO.append(enqueued)
+        _ = enqueueValueInFIFO(enqueued)
         totalizer = 0
         canRecallTotalizer = false
         lastResultHadOperator = false
         pendingStandalonePercentResult = false
-        deleteTracker.reset()
         return enqueued
+    }
+
+    @discardableResult
+    public func enqueueValueInFIFO(_ value: Decimal) -> Decimal {
+        totalizerFIFO.append(value)
+        deleteTracker.reset()
+        return value
     }
 
     @discardableResult

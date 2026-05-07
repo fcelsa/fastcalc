@@ -7,10 +7,22 @@
 import AppKit
 import AVFoundation
 import FastCalcCore
+import UniformTypeIdentifiers
 
-private final class RollWindow: NSWindow {
+private final class RollWindow: NSWindow, NSDraggingDestination {
+    var onDraggingEntered: ((NSDraggingInfo) -> NSDragOperation)?
+    var onPerformDragOperation: ((NSDraggingInfo) -> Bool)?
+
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
+
+    func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        onDraggingEntered?(sender) ?? []
+    }
+
+    func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        onPerformDragOperation?(sender) ?? false
+    }
 }
 
 private final class TapeTableView: NSTableView {
@@ -60,9 +72,20 @@ private final class StatusLedView: NSView {
     }
 
     func setOn(_ isOn: Bool) {
-        let color = isOn
-            ? NSColor.systemGreen
-            : NSColor(calibratedWhite: 0.45, alpha: 0.25)
+        setState(isFocused: isOn, hasQueuedFIFO: false)
+    }
+
+    func setState(isFocused: Bool, hasQueuedFIFO: Bool) {
+        let color: NSColor
+        if hasQueuedFIFO {
+            color = isFocused
+                ? NSColor.systemOrange
+                : NSColor.systemOrange.withAlphaComponent(0.35)
+        } else {
+            color = isFocused
+                ? NSColor.systemGreen
+                : NSColor(calibratedWhite: 0.45, alpha: 0.25)
+        }
         layer?.backgroundColor = color.cgColor
     }
 }
@@ -269,6 +292,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
 
     private struct FullClearUndoSnapshot {
         let committedRows: [TapeRow]
+        let totalizerFIFO: [Decimal]
         let draftInput: String
         let draftCursor: Int
         let hasPendingLeadingNegativeSign: Bool
@@ -351,10 +375,13 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
 
     private let statusBarView = NSView(frame: .zero)
     private let statusLedView = StatusLedView(frame: .zero)
+    private let fifoCountLabel = NSTextField(labelWithString: "")
+    private var fifoCountWidthConstraint: NSLayoutConstraint?
     private let speechSynthesizer = AVSpeechSynthesizer()
     private let statusLabel = NSTextField(labelWithString: "")
     private let multiFunctionPopover = MultiFunctionPopoverController()
     private let helpPopover = HelpPopoverController()
+    private let fifoMemoryPopover = FIFOMemoryPopoverController()
     private var activeMultiFunctionTrigger: MultiFunctionTrigger?
 
     private static let resetBaselineRow = TapeRow(special: "", calc: "0", operand: "C", kind: .reset)
@@ -413,7 +440,9 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
         self.window?.delegate = self
 
         setupView()
+        configureWindowFileDrop()
         configureMultiFunctionPopover()
+        configureFIFOMemoryPopover()
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(settingsDidChange),
@@ -551,6 +580,11 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
         return row
     }
 
+    private func selectedCommittedNumericValue() -> Decimal? {
+        guard let selectedRow = selectedCommittedNumericRow() else { return nil }
+        return TapeFormatter.parseLocaleAwareDecimal(selectedRow.calc)
+    }
+
     private func speakSelectedNumericValue() {
         guard let row = selectedCommittedNumericRow(),
               let parsed = TapeFormatter.parseLocaleAwareDecimal(row.calc)
@@ -682,6 +716,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
         let pageView = makePrintablePageView(printInfo: printInfo)
 
         let operation = NSPrintOperation(view: pageView, printInfo: printInfo)
+        operation.printPanel.options = [.showsPreview, .showsCopies, .showsPageRange, .showsPaperSize]
         operation.showsPrintPanel = true
         operation.showsProgressPanel = true
         _ = operation.run()
@@ -714,6 +749,196 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
             alert.alertStyle = .warning
             alert.runModal()
         }
+    }
+
+    public func saveStateToExternalFile() {
+        saveCurrentState(isVisible: window?.isVisible ?? false)
+
+        let panel = NSSavePanel()
+        panel.title = L10n.Roll.saveStatePanelTitle
+        panel.nameFieldStringValue = suggestedExternalStateBaseFilename()
+        panel.canCreateDirectories = true
+        let allowedTypes = externalStateContentTypes
+        if !allowedTypes.isEmpty {
+            panel.allowedContentTypes = allowedTypes
+        }
+
+        presentSavePanel(panel) { [weak self] destinationURL in
+            guard let self else { return }
+            do {
+                let normalizedDestinationURL = normalizePotentialDuplicateStateExtension(in: destinationURL)
+                try stateStore.exportCurrentStateToExternalFile(at: normalizedDestinationURL, overwrite: true)
+            } catch {
+                showErrorAlert(
+                    title: L10n.Errors.stateExportTitle,
+                    message: L10n.Errors.stateExportBody(error.localizedDescription)
+                )
+            }
+        }
+    }
+
+    public func openStateFromExternalFile() {
+        let panel = NSOpenPanel()
+        panel.title = L10n.Roll.openStatePanelTitle
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        let allowedTypes = externalStateContentTypes
+        if !allowedTypes.isEmpty {
+            panel.allowedContentTypes = allowedTypes
+        }
+
+        presentOpenPanel(panel) { [weak self] sourceURL in
+            guard let self else { return }
+            _ = importExternalStateAndApply(from: sourceURL, showAlertOnFailure: true)
+        }
+    }
+
+    private func configureWindowFileDrop() {
+        guard let rollWindow = window as? RollWindow else { return }
+        rollWindow.registerForDraggedTypes([.fileURL, .URL])
+
+        rollWindow.onDraggingEntered = { [weak self] draggingInfo in
+            guard let self else { return [] }
+            guard canAcceptStateFileDrop else { return [] }
+            guard let firstURL = firstDroppedFileURL(from: draggingInfo), firstURL.isFileURL else { return [] }
+            guard firstURL.pathExtension.lowercased() == "fcalc" else { return [] }
+            return .copy
+        }
+
+        rollWindow.onPerformDragOperation = { [weak self] draggingInfo in
+            guard let self else { return false }
+            guard canAcceptStateFileDrop else { return false }
+            guard let firstURL = firstDroppedFileURL(from: draggingInfo), firstURL.isFileURL else { return false }
+            guard firstURL.pathExtension.lowercased() == "fcalc" else { return false }
+            return importExternalStateAndApply(from: firstURL, showAlertOnFailure: false)
+        }
+    }
+
+    private var canAcceptStateFileDrop: Bool {
+        guard draftInput.isEmpty else { return false }
+        guard !multiFunctionPopover.isShown, !helpPopover.isShown, !fifoMemoryPopover.isShown else { return false }
+        guard window?.attachedSheet == nil else { return false }
+        guard NSApp.modalWindow == nil else { return false }
+
+        guard let mainWindow = window else { return false }
+        let hasBlockingAuxiliaryWindow = NSApp.windows.contains { candidate in
+            guard candidate != mainWindow else { return false }
+            guard candidate.isVisible, !candidate.isMiniaturized else { return false }
+            if candidate is NSPanel { return true }
+            return candidate.canBecomeKey || candidate.canBecomeMain
+        }
+        return !hasBlockingAuxiliaryWindow
+    }
+
+    private func firstDroppedFileURL(from draggingInfo: NSDraggingInfo) -> URL? {
+        let pasteboard = draggingInfo.draggingPasteboard
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [
+            .urlReadingFileURLsOnly: true
+        ]
+        guard let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL],
+              let firstURL = urls.first
+        else {
+            return nil
+        }
+        return firstURL.standardizedFileURL
+    }
+
+    @discardableResult
+    private func importExternalStateAndApply(from sourceURL: URL, showAlertOnFailure: Bool) -> Bool {
+        let previousUndoSnapshot = lastFullClearSnapshot
+        let snapshotBeforeImport = makeFullClearUndoSnapshot()
+        if isMeaningfulFullClearUndoSnapshot(snapshotBeforeImport) {
+            lastFullClearSnapshot = snapshotBeforeImport
+        } else {
+            lastFullClearSnapshot = nil
+        }
+
+        do {
+            let importedState = try stateStore.importStateFromExternalFileAndPersist(at: sourceURL)
+            restoreState(importedState)
+            saveCurrentState(isVisible: window?.isVisible ?? false)
+            return true
+        } catch {
+            lastFullClearSnapshot = previousUndoSnapshot
+            if showAlertOnFailure {
+                showErrorAlert(
+                    title: L10n.Errors.stateImportTitle,
+                    message: L10n.Errors.stateImportBody(error.localizedDescription)
+                )
+            }
+            return false
+        }
+    }
+
+    private var externalStateContentTypes: [UTType] {
+        ["fcalc", "fastcalc"].compactMap { UTType(filenameExtension: $0) }
+    }
+
+    private func suggestedExternalStateBaseFilename() -> String {
+        let filenameWithExtension = AppStateStore.defaultExternalStateFilename()
+        return (filenameWithExtension as NSString).deletingPathExtension
+    }
+
+    private func normalizePotentialDuplicateStateExtension(in fileURL: URL) -> URL {
+        let ext = fileURL.pathExtension.lowercased()
+        guard ext == "fcalc" || ext == "fastcalc" else {
+            return fileURL
+        }
+
+        let withoutLastExtension = fileURL.deletingPathExtension()
+        if withoutLastExtension.pathExtension.lowercased() == ext {
+            return withoutLastExtension
+        }
+
+        return fileURL
+    }
+
+    private func showErrorAlert(title: String, message: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.alertStyle = .warning
+        if shouldPresentDialogAsSheet {
+            guard let window else { return }
+            alert.beginSheetModal(for: window, completionHandler: nil)
+        } else {
+            alert.window.center()
+            alert.runModal()
+        }
+    }
+
+    private func presentSavePanel(_ panel: NSSavePanel, onSelection: @escaping (URL) -> Void) {
+        if shouldPresentDialogAsSheet {
+            guard let window else { return }
+            panel.beginSheetModal(for: window) { response in
+                guard response == .OK, let selectedURL = panel.url else { return }
+                onSelection(selectedURL)
+            }
+        } else {
+            panel.center()
+            guard panel.runModal() == .OK, let selectedURL = panel.url else { return }
+            onSelection(selectedURL)
+        }
+    }
+
+    private func presentOpenPanel(_ panel: NSOpenPanel, onSelection: @escaping (URL) -> Void) {
+        if shouldPresentDialogAsSheet {
+            guard let window else { return }
+            panel.beginSheetModal(for: window) { response in
+                guard response == .OK, let selectedURL = panel.url else { return }
+                onSelection(selectedURL)
+            }
+        } else {
+            panel.center()
+            guard panel.runModal() == .OK, let selectedURL = panel.url else { return }
+            onSelection(selectedURL)
+        }
+    }
+
+    private var shouldPresentDialogAsSheet: Bool {
+        guard let window, window.isVisible else { return false }
+        return activeSettings.floatingWindowEnabled && window.styleMask.contains(.titled)
     }
 
     private var exportDateFormatter: DateFormatter {
@@ -749,13 +974,20 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
     }
 
     private func makeA4PrintInfo() -> NSPrintInfo {
-        let printInfo = (NSPrintInfo.shared.copy() as? NSPrintInfo) ?? NSPrintInfo.shared
+        let printInfo = makePanelPrintInfo()
         printInfo.paperSize = NSSize(width: 595.276, height: 841.89)
         printInfo.topMargin = 0
         printInfo.bottomMargin = 0
         printInfo.leftMargin = 0
         printInfo.rightMargin = 0
         printInfo.orientation = .portrait
+        printInfo.horizontalPagination = .automatic
+        printInfo.verticalPagination = .automatic
+        return printInfo
+    }
+
+    private func makePanelPrintInfo() -> NSPrintInfo {
+        let printInfo = (NSPrintInfo.shared.copy() as? NSPrintInfo) ?? NSPrintInfo.shared
         printInfo.horizontalPagination = .automatic
         printInfo.verticalPagination = .automatic
         return printInfo
@@ -1412,12 +1644,31 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
 
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
         statusLabel.font = .monospacedSystemFont(ofSize: 11, weight: .semibold)
-        statusLabel.textColor = .secondaryLabelColor
+        statusLabel.textColor = NSColor(calibratedRed: 0.22, green: 0.20, blue: 0.16, alpha: 0.98)
         statusLabel.alignment = .right
+        statusLabel.lineBreakMode = .byTruncatingHead
+        statusLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        statusLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+
+        fifoCountLabel.translatesAutoresizingMaskIntoConstraints = false
+        fifoCountLabel.font = .monospacedSystemFont(ofSize: 11, weight: .semibold)
+        fifoCountLabel.textColor = NSColor(calibratedRed: 0.22, green: 0.20, blue: 0.16, alpha: 0.98)
+        fifoCountLabel.alignment = .left
+        fifoCountLabel.isHidden = true
+        fifoCountLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        fifoCountLabel.setContentHuggingPriority(.required, for: .horizontal)
+
+        let countWidthConstraint = fifoCountLabel.widthAnchor.constraint(equalToConstant: 0)
+        countWidthConstraint.priority = .required
+        fifoCountWidthConstraint = countWidthConstraint
+
+        let statusLeadingConstraint = statusLabel.leadingAnchor.constraint(greaterThanOrEqualTo: fifoCountLabel.trailingAnchor, constant: 8)
+        statusLeadingConstraint.priority = .defaultHigh
 
         contentView.addSubview(scrollView)
         contentView.addSubview(statusBarView)
         statusBarView.addSubview(statusLedView)
+        statusBarView.addSubview(fifoCountLabel)
         statusBarView.addSubview(statusLabel)
         NSLayoutConstraint.activate([
             scrollView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
@@ -1435,6 +1686,11 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
             statusLedView.widthAnchor.constraint(equalToConstant: 8),
             statusLedView.heightAnchor.constraint(equalToConstant: 8),
 
+            fifoCountLabel.leadingAnchor.constraint(equalTo: statusLedView.trailingAnchor, constant: 6),
+            fifoCountLabel.centerYAnchor.constraint(equalTo: statusBarView.centerYAnchor),
+            countWidthConstraint,
+
+            statusLeadingConstraint,
             statusLabel.centerYAnchor.constraint(equalTo: statusBarView.centerYAnchor),
             statusLabel.trailingAnchor.constraint(equalTo: statusBarView.trailingAnchor, constant: -8)
         ])
@@ -1516,22 +1772,26 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
     }
 
     private func saveCurrentState(isVisible: Bool) {
+        let snapshot = engine.snapshot()
         let text = committedRows
             .map { "\($0.special)\t\($0.calc)\t\($0.operand)\t\($0.annotation)\t\($0.kind.rawValue)" }
             .joined(separator: "\n")
+
+        let frameToPersist: NSRect? = activeSettings.floatingWindowEnabled ? window?.frame : nil
 
         let state = FastCalcAppState(
             rollText: text,
             selectedLocation: tableView.selectedRow,
             scrollOffsetY: scrollView.contentView.bounds.origin.y,
-            windowFrame: window?.frame,
-            windowVisible: isVisible
+            windowFrame: frameToPersist,
+            windowVisible: isVisible,
+            totalizerFIFO: snapshot.totalizerFIFO
         )
         stateStore.save(state)
     }
 
     private func restoreState(_ state: FastCalcAppState) {
-        if let frame = state.windowFrame {
+        if activeSettings.floatingWindowEnabled, let frame = state.windowFrame {
             window?.setFrame(frame, display: false)
         } else {
             applyMinimalBottomRightPlacement()
@@ -1571,6 +1831,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
         editingCommittedRow = nil
         isEditingModeActive = false
         pendingPercentTrace = nil
+        engine.replaceTotalizerFIFO(with: state.totalizerFIFO)
         reloadTape(moveToDraft: false)
 
         let selected = min(max(0, state.selectedLocation), max(0, displayRows().count - 1))
@@ -1621,15 +1882,25 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
     }
 
     private func updateStatusRow() {
-        statusLedView.setOn(hasInputFocus)
         let snapshot = engine.snapshot()
         let fifoCount = snapshot.totalizerFIFO.count
         let gtText = TapeFormatter.formatDecimalForColumn(snapshot.totalizer, settings: activeSettings)
+        let hasQueuedFIFO = fifoCount > 0
+
+        statusLedView.setState(isFocused: hasInputFocus, hasQueuedFIFO: hasQueuedFIFO)
+
+        if hasQueuedFIFO {
+            fifoCountLabel.stringValue = String(fifoCount)
+            fifoCountLabel.isHidden = false
+            fifoCountWidthConstraint?.constant = max(18, fifoCountLabel.intrinsicContentSize.width)
+        } else {
+            fifoCountLabel.stringValue = ""
+            fifoCountLabel.isHidden = true
+            fifoCountWidthConstraint?.constant = 0
+        }
 
         if fifoCount == 0, snapshot.totalizer == 0 {
             statusLabel.stringValue = ""
-        } else if fifoCount > 0 {
-            statusLabel.stringValue = L10n.Roll.statusQueuedGrandTotal(fifoCount, gtText)
         } else {
             statusLabel.stringValue = L10n.Roll.statusGrandTotal(gtText)
         }
@@ -2057,6 +2328,13 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
     }
 
     private func handleKeyEvent(_ event: NSEvent) -> Bool {
+        if fifoMemoryPopover.isShown {
+            if Int(event.keyCode) == 53 {
+                fifoMemoryPopover.close()
+            }
+            return true
+        }
+
         if event.modifierFlags.contains(.command),
            let chars = event.charactersIgnoringModifiers?.lowercased(),
            chars == "z"
@@ -2070,6 +2348,11 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
            chars == "v"
         {
             return pasteNumericFromClipboardIfAvailable()
+        }
+
+        // Let standard command shortcuts (for example Cmd+S/Cmd+O) propagate to menu handlers.
+        if event.modifierFlags.contains(.command) {
+            return false
         }
 
         if multiFunctionPopover.isShown {
@@ -2224,7 +2507,14 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
                 continue
             }
             if ch == "r" || ch == "R" {
-                handleRecallFromFIFO()
+                let disallowedModifiers: NSEvent.ModifierFlags = [.command, .control]
+                if event.modifierFlags.intersection(disallowedModifiers).isEmpty {
+                    if event.modifierFlags.contains(.option) {
+                        presentFIFOMemoryPopover()
+                    } else {
+                        handleRecallFromFIFO()
+                    }
+                }
                 continue
             }
             if "+-*/^xXdD".contains(ch) {
@@ -2240,8 +2530,34 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
         return true
     }
 
+    private func presentFIFOMemoryPopover() {
+        let values = normalizedFIFOValues()
+        fifoMemoryPopover.show(
+            values: values,
+            formatter: { [weak self] value in
+                guard let self else {
+                    return NSDecimalNumber(decimal: value).stringValue
+                }
+                return TapeFormatter.formatDecimalForColumn(value, settings: self.activeSettings)
+            },
+            relativeTo: fifoMemoryPopoverAnchorRect(),
+            of: statusBarView
+        )
+    }
+
+    private func fifoMemoryPopoverAnchorRect() -> NSRect {
+        if !fifoCountLabel.isHidden {
+            return fifoCountLabel.frame.insetBy(dx: -4, dy: -2)
+        }
+        return statusLedView.frame.insetBy(dx: -4, dy: -2)
+    }
+
     private func handleStoreTotalizerInFIFO() {
-        guard engine.enqueueTotalizerIfNeeded() != nil else { return }
+        if let selectedValue = selectedCommittedNumericValue() {
+            _ = engine.enqueueValueInFIFO(selectedValue)
+        } else if engine.enqueueTotalizerIfNeeded() == nil {
+            return
+        }
         pendingPercentTrace = nil
         hasPendingLeadingNegativeSign = false
         updateStatusRow()
@@ -2257,6 +2573,117 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
             self.activeMultiFunctionTrigger = nil
             self.window?.makeFirstResponder(self.tableView)
         }
+    }
+
+    private func configureFIFOMemoryPopover() {
+        fifoMemoryPopover.onDismiss = { [weak self] in
+            guard let self else { return }
+            self.window?.makeFirstResponder(self.tableView)
+        }
+
+        fifoMemoryPopover.onKeyAction = { [weak self] action in
+            guard let self else { return }
+            switch action {
+            case .loadSumIntoDraft:
+                self.loadFIFOSumIntoDraft()
+            case .expandAsAddition:
+                self.expandFIFOAsAdditionCalculation()
+            case .loadAverageIntoDraft:
+                self.loadFIFOAverageIntoDraft()
+            }
+        }
+    }
+
+    private func normalizedForActiveSettings(_ value: Decimal) -> Decimal {
+        TapeFormatter.normalizeForComputation(value, settings: activeSettings)
+    }
+
+    private func normalizedFIFOValues() -> [Decimal] {
+        engine.snapshot().totalizerFIFO.map(normalizedForActiveSettings)
+    }
+
+    private func setDraftFromDecimal(_ value: Decimal) {
+        let normalized = normalizedForActiveSettings(value)
+        engine.replaceCurrentInput(with: normalized)
+        let plain = NSDecimalNumber(decimal: normalized).stringValue
+        draftInput = plain.replacingOccurrences(of: ".", with: ",")
+        draftCursor = draftInput.count
+        hasPendingLeadingNegativeSign = draftInput == "-"
+    }
+
+    private func loadDecimalIntoDraftAndRefresh(_ value: Decimal) {
+        pendingPercentTrace = nil
+        hasPendingLeadingNegativeSign = false
+        setDraftFromDecimal(value)
+        reloadTape(moveToDraft: true)
+        saveCurrentState(isVisible: window?.isVisible ?? false)
+    }
+
+    private func fifoAggregateSum(_ values: [Decimal]) -> Decimal {
+        values.reduce(Decimal(0), +)
+    }
+
+    private func fifoAggregateAverage(_ values: [Decimal]) -> Decimal {
+        guard !values.isEmpty else { return 0 }
+        let sum = fifoAggregateSum(values)
+        let lhs = NSDecimalNumber(decimal: sum)
+        let rhs = NSDecimalNumber(value: values.count)
+        return lhs.dividing(by: rhs).decimalValue
+    }
+
+    private func loadFIFOSumIntoDraft() {
+        let values = normalizedFIFOValues()
+        guard !values.isEmpty else {
+            NSSound.beep()
+            return
+        }
+        loadDecimalIntoDraftAndRefresh(fifoAggregateSum(values))
+    }
+
+    private func loadFIFOAverageIntoDraft() {
+        let values = normalizedFIFOValues()
+        guard !values.isEmpty else {
+            NSSound.beep()
+            return
+        }
+        loadDecimalIntoDraftAndRefresh(fifoAggregateAverage(values))
+    }
+
+    private func expandFIFOAsAdditionCalculation() {
+        let fifoValues = engine.snapshot().totalizerFIFO
+        guard !fifoValues.isEmpty else {
+            NSSound.beep()
+            return
+        }
+
+        let normalizedValues = fifoValues.map(normalizedForActiveSettings)
+        let preservedFIFO = fifoValues
+
+        engine = CalculatorEngine()
+        engine.replaceTotalizerFIFO(with: preservedFIFO)
+
+        pendingPercentTrace = nil
+        hasPendingLeadingNegativeSign = false
+        draftInput = ""
+        draftCursor = 0
+
+        if committedRows.last.map(classifyRowRole) != "reset" {
+            committedRows.append(Self.resetBaselineRow)
+        }
+
+        setDraftFromDecimal(normalizedValues[0])
+
+        for value in normalizedValues.dropFirst() {
+            if value < 0 {
+                handleOperator("-")
+                setDraftFromDecimal(-value)
+            } else {
+                handleOperator("+")
+                setDraftFromDecimal(value)
+            }
+        }
+
+        handleResult(.equals)
     }
 
     private func canHandleMultiFunctionTrigger() -> Bool {
@@ -2825,8 +3252,10 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
     }
 
     private func makeFullClearUndoSnapshot() -> FullClearUndoSnapshot {
-        FullClearUndoSnapshot(
+        let snapshot = engine.snapshot()
+        return FullClearUndoSnapshot(
             committedRows: committedRows,
+            totalizerFIFO: snapshot.totalizerFIFO,
             draftInput: draftInput,
             draftCursor: draftCursor,
             hasPendingLeadingNegativeSign: hasPendingLeadingNegativeSign,
@@ -2845,6 +3274,10 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
 
     private func isMeaningfulFullClearUndoSnapshot(_ snapshot: FullClearUndoSnapshot) -> Bool {
         if !snapshot.draftInput.isEmpty || !snapshot.noteDraftInput.isEmpty || !snapshot.textDraftInput.isEmpty {
+            return true
+        }
+
+        if !snapshot.totalizerFIFO.isEmpty {
             return true
         }
 
@@ -2868,6 +3301,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
         editingCommittedRow = nil
         isEditingModeActive = false
 
+        engine.replaceTotalizerFIFO(with: snapshot.totalizerFIFO)
         recomputeCommittedRows(editedRowIndex: nil)
         replayDraftIntoEngineIfNeeded()
 

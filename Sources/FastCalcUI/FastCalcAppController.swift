@@ -43,6 +43,12 @@ public final class FastCalcAppController: NSObject, NSApplicationDelegate {
             onCopyVisiblePNG: { [weak self] in
                 self?.copyVisiblePNGToClipboard()
             },
+            onOpenState: { [weak self] in
+                self?.openStateFile()
+            },
+            onSaveState: { [weak self] in
+                self?.saveStateFile()
+            },
             onPrint: { [weak self] in
                 self?.printTape()
             },
@@ -226,6 +232,14 @@ public final class FastCalcAppController: NSObject, NSApplicationDelegate {
         windowController?.exportTapePDF()
     }
 
+    private func saveStateFile() {
+        windowController?.saveStateToExternalFile()
+    }
+
+    private func openStateFile() {
+        windowController?.openStateFromExternalFile()
+    }
+
     private func moveWindowToScreen(_ screenIndex: Int) {
         windowController?.moveWindowToScreen(screenIndex, persistPreference: true)
     }
@@ -263,12 +277,25 @@ public final class FastCalcAppController: NSObject, NSApplicationDelegate {
         let fileMenu = NSMenu(title: L10n.Menu.fileSection)
         fileMenuItem.submenu = fileMenu
 
+        let openStateItem = NSMenuItem(title: L10n.Menu.openState, action: #selector(openStateFromMenu(_:)), keyEquivalent: "o")
+        openStateItem.keyEquivalentModifierMask = [.command]
+        openStateItem.target = self
+        fileMenu.addItem(openStateItem)
+
+        let saveStateItem = NSMenuItem(title: L10n.Menu.saveState, action: #selector(saveStateFromMenu(_:)), keyEquivalent: "s")
+        saveStateItem.keyEquivalentModifierMask = [.command]
+        saveStateItem.target = self
+        fileMenu.addItem(saveStateItem)
+
+        fileMenu.addItem(.separator())
+
         let printItem = NSMenuItem(title: L10n.Menu.print, action: #selector(printFromMenu(_:)), keyEquivalent: "p")
         printItem.keyEquivalentModifierMask = [.command]
         printItem.target = self
         fileMenu.addItem(printItem)
 
-        let exportPDFItem = NSMenuItem(title: L10n.Menu.exportPdf, action: #selector(exportPDFFromMenu(_:)), keyEquivalent: "")
+        let exportPDFItem = NSMenuItem(title: L10n.Menu.exportPdf, action: #selector(exportPDFFromMenu(_:)), keyEquivalent: "P")
+        exportPDFItem.keyEquivalentModifierMask = [.command, .shift]
         exportPDFItem.target = self
         fileMenu.addItem(exportPDFItem)
 
@@ -359,6 +386,16 @@ public final class FastCalcAppController: NSObject, NSApplicationDelegate {
     @objc
     private func printFromMenu(_ sender: Any?) {
         printTape()
+    }
+
+    @objc
+    private func openStateFromMenu(_ sender: Any?) {
+        openStateFile()
+    }
+
+    @objc
+    private func saveStateFromMenu(_ sender: Any?) {
+        saveStateFile()
     }
 
     @objc

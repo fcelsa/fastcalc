@@ -8,6 +8,8 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
     private let onOpenAbout: @MainActor () -> Void
     private let onCopyTapeText: @MainActor () -> Void
     private let onCopyVisiblePNG: @MainActor () -> Void
+    private let onOpenState: @MainActor () -> Void
+    private let onSaveState: @MainActor () -> Void
     private let onPrint: @MainActor () -> Void
     private let onExportPDF: @MainActor () -> Void
     private let onOpenSettings: @MainActor () -> Void
@@ -18,6 +20,8 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         onOpenAbout: @escaping @MainActor () -> Void,
         onCopyTapeText: @escaping @MainActor () -> Void,
         onCopyVisiblePNG: @escaping @MainActor () -> Void,
+        onOpenState: @escaping @MainActor () -> Void,
+        onSaveState: @escaping @MainActor () -> Void,
         onPrint: @escaping @MainActor () -> Void,
         onExportPDF: @escaping @MainActor () -> Void,
         onOpenSettings: @escaping @MainActor () -> Void,
@@ -29,6 +33,8 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         self.onOpenAbout = onOpenAbout
         self.onCopyTapeText = onCopyTapeText
         self.onCopyVisiblePNG = onCopyVisiblePNG
+        self.onOpenState = onOpenState
+        self.onSaveState = onSaveState
         self.onPrint = onPrint
         self.onExportPDF = onExportPDF
         self.onOpenSettings = onOpenSettings
@@ -95,20 +101,33 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
 
         menu.addItem(.separator())
 
-        let copyItem = NSMenuItem(title: L10n.Menu.copyText, action: #selector(copyTapeText), keyEquivalent: "")
+        let copyItem = NSMenuItem(title: L10n.Menu.copyText, action: #selector(copyTapeText), keyEquivalent: "C")
+        copyItem.keyEquivalentModifierMask = [.command, .shift]
         copyItem.target = self
         menu.addItem(copyItem)
 
-        let copyPNGItem = NSMenuItem(title: L10n.Menu.copyImage, action: #selector(copyVisiblePNG), keyEquivalent: "")
+        let copyPNGItem = NSMenuItem(title: L10n.Menu.copyImage, action: #selector(copyVisiblePNG), keyEquivalent: "C")
+        copyPNGItem.keyEquivalentModifierMask = [.command, .option, .shift]
         copyPNGItem.target = self
         menu.addItem(copyPNGItem)
+
+        let openStateItem = NSMenuItem(title: L10n.Menu.openState, action: #selector(openState), keyEquivalent: "o")
+        openStateItem.keyEquivalentModifierMask = [.command]
+        openStateItem.target = self
+        menu.addItem(openStateItem)
+
+        let saveStateItem = NSMenuItem(title: L10n.Menu.saveState, action: #selector(saveState), keyEquivalent: "s")
+        saveStateItem.keyEquivalentModifierMask = [.command]
+        saveStateItem.target = self
+        menu.addItem(saveStateItem)
 
         let printItem = NSMenuItem(title: L10n.Menu.print, action: #selector(printTape), keyEquivalent: "p")
         printItem.keyEquivalentModifierMask = [.command]
         printItem.target = self
         menu.addItem(printItem)
 
-        let exportItem = NSMenuItem(title: L10n.Menu.exportPdf, action: #selector(exportPDF), keyEquivalent: "")
+        let exportItem = NSMenuItem(title: L10n.Menu.exportPdf, action: #selector(exportPDF), keyEquivalent: "P")
+        exportItem.keyEquivalentModifierMask = [.command, .shift]
         exportItem.target = self
         menu.addItem(exportItem)
 
@@ -167,6 +186,16 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
     @objc
     private func copyVisiblePNG() {
         onCopyVisiblePNG()
+    }
+
+    @objc
+    private func openState() {
+        onOpenState()
+    }
+
+    @objc
+    private func saveState() {
+        onSaveState()
     }
 
     @objc

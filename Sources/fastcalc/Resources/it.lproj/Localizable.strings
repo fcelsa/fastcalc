@@ -6,12 +6,16 @@
 "errors.hotKey.modifierRequired" = "Per tasti non funzione usa almeno un modificatore (Cmd/Opt/Ctrl/Shift).";
 "errors.pdfExport.body" = "Si e verificato un errore durante l'esportazione del tape.";
 "errors.pdfExport.title" = "Impossibile esportare il PDF";
+"errors.stateExport.body" = "Si e verificato un errore durante il salvataggio dello stato app. %1$@";
+"errors.stateExport.title" = "Impossibile salvare lo stato";
+"errors.stateImport.body" = "Si e verificato un errore durante l'apertura dello stato app. %1$@";
+"errors.stateImport.title" = "Impossibile aprire lo stato";
 
 "help.empty" = "Nessun comando disponibile.";
 "help.line.backspace" = "- Backspace : cancella un carattere";
 "help.line.delete" = "- Delete x2 : reset completo";
 "help.line.f" = "- F : popover funzioni utente";
-"help.line.fifo" = "- M / R : FIFO totalizer";
+"help.line.fifo" = "- M / R : accoda valore selezionato / richiama, Option+R: lista FIFO";
 "help.line.h" = "- H : mostra/nasconde questa guida";
 "help.line.numeric" = "- 0-9 , . : input numerico";
 "help.line.operators" = "- + - * / D % : operatori e percentuali";
@@ -35,10 +39,12 @@
 "menu.item.cut" = "Taglia";
 "menu.item.exportPdf" = "Esporta PDF...";
 "menu.item.moveToScreen" = "Sposta su schermo";
+"menu.item.openState" = "Apri...";
 "menu.item.paste" = "Incolla";
 "menu.item.print" = "Stampa...";
 "menu.item.quit" = "Esci";
 "menu.item.redo" = "Ripristina";
+"menu.item.saveState" = "Salva...";
 "menu.item.screen" = "Schermo %1$d";
 "menu.item.toggleWithHotKey" = "Visualizza/Nascondi (%1$@)";
 "menu.item.undo" = "Annulla";
@@ -59,9 +65,15 @@
 "multifunction.p.title" = "Potenze e radice";
 
 "roll.exportPdf.defaultFileName" = "%1$@ FastCalc.pdf";
+"roll.fifoPopover.average" = "Media: %1$@";
+"roll.fifoPopover.empty" = "FIFO vuota.";
+"roll.fifoPopover.sum" = "Somma: %1$@";
+"roll.fifoPopover.title" = "Memoria FIFO";
+"roll.openState.panelTitle" = "Apri stato FastCalc";
 "roll.exportPdf.panelTitle" = "Esporta PDF";
 "roll.print.footer.pageOf" = "Pag. %1$d di %2$d";
 "roll.print.header.version" = "FastCalc ver. %1$@";
+"roll.saveState.panelTitle" = "Salva stato FastCalc";
 "roll.status.grandTotal" = "GT: %1$@";
 "roll.status.queuedGrandTotal" = "%1$d GT: %2$@";
 

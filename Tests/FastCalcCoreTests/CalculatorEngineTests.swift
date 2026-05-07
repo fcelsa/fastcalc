@@ -553,6 +553,28 @@ struct CalculatorEngineTests {
         #expect(engine.snapshot().totalizerFIFO == [Decimal(9)])
     }
 
+    // Accodare un valore arbitrario in FIFO non deve alterare GT o stato della catena di calcolo
+    @Test func enqueueArbitraryValueInFIFODoesNotAffectCurrentCalculationState() {
+        let engine = CalculatorEngine()
+
+        _ = engine.inputCharacter("5")
+        _ = engine.pressResult(.enter)
+        #expect(engine.snapshot().totalizer == Decimal(5))
+
+        _ = engine.inputCharacter("+")
+        _ = engine.enqueueValueInFIFO(Decimal(123.45))
+
+        let snapshotAfterEnqueue = engine.snapshot()
+        #expect(snapshotAfterEnqueue.totalizer == Decimal(5))
+        #expect(snapshotAfterEnqueue.pendingOperator == .add)
+        #expect(snapshotAfterEnqueue.totalizerFIFO == [Decimal(123.45)])
+
+        _ = engine.inputCharacter("2")
+        let result = engine.pressResult(.enter)
+        #expect(result.kind == .result)
+        #expect(result.value == Decimal(7))
+    }
+
     // R deve richiamare valori in ordine FIFO e rimuoverli dalla coda
     @Test func recallFromFIFOUsesQueueOrderAndConsumesValues() {
         let engine = CalculatorEngine()

@@ -36,12 +36,38 @@ public struct UserDefinedFunction: Equatable, Codable, Sendable {
     public var expression: String
     public var resultOnly: Bool
 
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case label
+        case note
+        case expression
+        case resultOnly
+    }
+
+    private enum LegacyCodingKeys: String, CodingKey {
+        case name
+    }
+
     public init(id: String = UUID().uuidString, label: String, note: String = "", expression: String, resultOnly: Bool = true) {
         self.id = id
         self.label = label
         self.note = String(note.prefix(12))
         self.expression = expression
         self.resultOnly = resultOnly
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let legacyContainer = try decoder.container(keyedBy: LegacyCodingKeys.self)
+
+        self.id = try container.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString
+        self.label = try container.decodeIfPresent(String.self, forKey: .label)
+            ?? legacyContainer.decodeIfPresent(String.self, forKey: .name)
+            ?? ""
+        let decodedNote = try container.decodeIfPresent(String.self, forKey: .note) ?? ""
+        self.note = String(decodedNote.prefix(12))
+        self.expression = try container.decode(String.self, forKey: .expression)
+        self.resultOnly = try container.decodeIfPresent(Bool.self, forKey: .resultOnly) ?? true
     }
 }
 

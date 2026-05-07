@@ -59,6 +59,8 @@ enum L10n {
         static var fileSection: String { text("menu.section.file", "File", "Main menu section title") }
         static var editSection: String { text("menu.section.edit", "Edit", "Main menu section title") }
         static var viewSection: String { text("menu.section.view", "View", "Main menu section title") }
+        static var openState: String { text("menu.item.openState", "Open...", "Menu item") }
+        static var saveState: String { text("menu.item.saveState", "Save...", "Menu item") }
         static var print: String { text("menu.item.print", "Print...", "Menu item") }
         static var exportPdf: String { text("menu.item.exportPdf", "Export PDF...", "Menu item") }
         static var undo: String { text("menu.item.undo", "Undo", "Menu item") }
@@ -242,7 +244,7 @@ enum L10n {
         static var lineH: String { text("help.line.h", "- H : show/hide this help", "Help line") }
         static var linePopoverSelect: String { text("help.line.popover.select", "- 1..9 / arrows / Enter / Esc : popover selection", "Help line") }
         static var lineResult: String { text("help.line.result", "- Enter or = or T : result", "Help line") }
-        static var lineFifo: String { text("help.line.fifo", "- M / R : FIFO totalizer", "Help line") }
+        static var lineFifo: String { text("help.line.fifo", "- M / R : enqueue selected value / recall, Option+R: FIFO list", "Help line") }
         static var lineBackspace: String { text("help.line.backspace", "- Backspace : delete one character", "Help line") }
         static var lineDelete: String { text("help.line.delete", "- Delete x2 : full reset", "Help line") }
         static var lineOptionDelete: String { text("help.line.optionDelete", "- Option + Delete x2 : reset + position", "Help line") }
@@ -279,6 +281,26 @@ enum L10n {
     enum Errors {
         static var pdfExportTitle: String { text("errors.pdfExport.title", "Unable to export PDF", "PDF export failure alert title") }
         static var pdfExportBody: String { text("errors.pdfExport.body", "An error occurred while exporting the tape.", "PDF export failure alert body") }
+        static var stateExportTitle: String { text("errors.stateExport.title", "Unable to save state", "State export failure alert title") }
+        static var stateImportTitle: String { text("errors.stateImport.title", "Unable to open state", "State import failure alert title") }
+
+        static func stateExportBody(_ reason: String) -> String {
+            format(
+                "errors.stateExport.body",
+                "An error occurred while saving app state. %1$@",
+                "State export failure alert body with reason",
+                reason
+            )
+        }
+
+        static func stateImportBody(_ reason: String) -> String {
+            format(
+                "errors.stateImport.body",
+                "An error occurred while opening app state. %1$@",
+                "State import failure alert body with reason",
+                reason
+            )
+        }
 
         static var hotKeyModifierOnly: String { text("errors.hotKey.modifierOnly", "Modifier-only keys are not allowed.", "Hotkey validation error") }
         static var hotKeyModifierRequired: String { text("errors.hotKey.modifierRequired", "For non-function keys, use at least one modifier (Cmd/Opt/Ctrl/Shift).", "Hotkey validation error") }
@@ -287,7 +309,30 @@ enum L10n {
     }
 
     enum Roll {
+        static var saveStatePanelTitle: String { text("roll.saveState.panelTitle", "Save FastCalc State", "Save panel title") }
+        static var openStatePanelTitle: String { text("roll.openState.panelTitle", "Open FastCalc State", "Open panel title") }
         static var exportPdfPanelTitle: String { text("roll.exportPdf.panelTitle", "Export PDF", "Save panel title") }
+
+        static var fifoPopoverTitle: String { text("roll.fifoPopover.title", "FIFO memory", "FIFO popover title") }
+        static var fifoPopoverEmpty: String { text("roll.fifoPopover.empty", "FIFO is empty.", "FIFO popover empty state") }
+
+        static func fifoPopoverSum(_ value: String) -> String {
+            format(
+                "roll.fifoPopover.sum",
+                "Sum: %1$@",
+                "FIFO popover sum footer",
+                value
+            )
+        }
+
+        static func fifoPopoverAverage(_ value: String) -> String {
+            format(
+                "roll.fifoPopover.average",
+                "Average: %1$@",
+                "FIFO popover average footer",
+                value
+            )
+        }
 
         static func statusGrandTotal(_ total: String) -> String {
             format(

@@ -6,12 +6,16 @@
 "errors.hotKey.modifierRequired" = "For non-function keys, use at least one modifier (Cmd/Opt/Ctrl/Shift).";
 "errors.pdfExport.body" = "An error occurred while exporting the tape.";
 "errors.pdfExport.title" = "Unable to export PDF";
+"errors.stateExport.body" = "An error occurred while saving app state. %1$@";
+"errors.stateExport.title" = "Unable to save state";
+"errors.stateImport.body" = "An error occurred while opening app state. %1$@";
+"errors.stateImport.title" = "Unable to open state";
 
 "help.empty" = "No commands available.";
 "help.line.backspace" = "- Backspace : delete one character";
 "help.line.delete" = "- Delete x2 : full reset";
 "help.line.f" = "- F : user functions popover";
-"help.line.fifo" = "- M / R : FIFO totalizer";
+"help.line.fifo" = "- M / R : enqueue selected value / recall, Option+R: FIFO list";
 "help.line.h" = "- H : show/hide this help";
 "help.line.numeric" = "- 0-9 , . : numeric input";
 "help.line.operators" = "- + - * / D % : operators and percentages";
@@ -35,10 +39,12 @@
 "menu.item.cut" = "Cut";
 "menu.item.exportPdf" = "Export PDF...";
 "menu.item.moveToScreen" = "Move to screen";
+"menu.item.openState" = "Open...";
 "menu.item.paste" = "Paste";
 "menu.item.print" = "Print...";
 "menu.item.quit" = "Quit";
 "menu.item.redo" = "Redo";
+"menu.item.saveState" = "Save...";
 "menu.item.screen" = "Screen %1$d";
 "menu.item.toggleWithHotKey" = "Show/Hide (%1$@)";
 "menu.item.undo" = "Undo";
@@ -59,9 +65,15 @@
 "multifunction.p.title" = "Powers and root";
 
 "roll.exportPdf.defaultFileName" = "%1$@ FastCalc.pdf";
+"roll.fifoPopover.average" = "Average: %1$@";
+"roll.fifoPopover.empty" = "FIFO is empty.";
+"roll.fifoPopover.sum" = "Sum: %1$@";
+"roll.fifoPopover.title" = "FIFO memory";
+"roll.openState.panelTitle" = "Open FastCalc State";
 "roll.exportPdf.panelTitle" = "Export PDF";
 "roll.print.footer.pageOf" = "Page %1$d of %2$d";
 "roll.print.header.version" = "FastCalc ver. %1$@";
+"roll.saveState.panelTitle" = "Save FastCalc State";
 "roll.status.grandTotal" = "GT: %1$@";
 "roll.status.queuedGrandTotal" = "%1$d GT: %2$@";
 

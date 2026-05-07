@@ -77,8 +77,8 @@ The script:
 - `D`: Percentage delta (% change between two values)
 - `%`: percent conversion
 - `Enter` or `=` or `T`: compute result
-- `M`: add GT to FIFO memory
-- `R`: recall FIFO memory as operand number
+- `M`: add selected row numeric value to FIFO memory (fallback: GT)
+- `R`: recall FIFO memory as operand number (`Option`+`R`: open FIFO list popover with sum/average)
 - `S`: voice-read the numeric value on the selected row
 - `Backspace`: delete one character from current draft input
 - `Delete` (single press): reset current calculation
@@ -124,6 +124,41 @@ swift test
 ```
 
 Note: the package includes `swift-testing` as an explicit dependency to support environments where `import Testing` is not available by default with Command Line Tools only.
+
+## External State File Format (.fcalc / .fastcalc)
+
+FastCalc supports exporting and importing full app state to external files, useful for backup and sync across installations.
+
+- Supported extensions: `.fcalc`, `.fastcalc`
+- Preferred default extension: `.fcalc`
+- Default filename pattern: `YYYY-MM-DD-HH-MM-SS.fcalc`
+
+JSON envelope format (versioned):
+
+```json
+{
+   "format": "fastcalc-state",
+   "version": 1,
+   "exportedAt": "2026-05-07T12:34:56Z",
+   "state": {
+      "rollText": "...",
+      "selectedLocation": 0,
+      "scrollOffsetY": 0,
+      "windowFrame": "{{x, y}, {w, h}}",
+      "windowVisible": false,
+      "totalizerFIFO": ["10.5", "-3", "42"]
+   }
+}
+```
+
+Security and compatibility notes:
+
+- Format identifier and version are validated during import.
+- Unsupported versions are rejected.
+- Import is restricted to local files with allowed extensions.
+- File size is capped to avoid loading oversized payloads.
+- Payload validation includes FIFO decimal parsing and bounds checks.
+- Export uses atomic write and restrictive file permissions when possible.
 
 ## Resources
 
@@ -224,12 +259,12 @@ sudo spctl --add /percorso/alla/FastCalc.app
 - ~~Add power and square root calculation~~
 - ~~Implement macro/functions management (`F` Key ?)~~
 - ~~Adjust copy as image for a entire roll~~
-- Adjust code for i18n and prepare for fast and easy l10n
+- ~~Adjust code for i18n and prepare for fast and easy l10n~~
 - Improve status bar behaviour and functionality
 - ~~Remove row numbering on separator — — — —~~
-- Add save/load functionality 
+- ~~Add save/load functionality~~
 - ~~Fix the bug when delta % calculation are edited~~
-- Ability to put any number under selected row in the fifo memory
+- ~~Ability to put any number under selected row in the fifo memory~~
 
 ## License
 
