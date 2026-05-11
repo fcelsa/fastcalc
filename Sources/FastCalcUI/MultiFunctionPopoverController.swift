@@ -1,64 +1,5 @@
 import AppKit
 
-private enum MultiFunctionPopoverTheme {
-    static let contentBackground = NSColor(name: nil) { appearance in
-        if appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
-            return NSColor(calibratedRed: 0.21, green: 0.20, blue: 0.18, alpha: 1.0)
-        }
-        // Slightly lighter than FastCalc main window paper tone.
-        return NSColor(calibratedRed: 0.99, green: 0.98, blue: 0.94, alpha: 1.0)
-    }
-
-    static let titleText = NSColor(name: nil) { appearance in
-        if appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
-            return NSColor(calibratedWhite: 0.88, alpha: 1.0)
-        }
-        return NSColor(calibratedRed: 0.25, green: 0.24, blue: 0.20, alpha: 1.0)
-    }
-
-    static let selectionFill = NSColor(name: nil) { appearance in
-        if appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
-            return NSColor(calibratedRed: 0.44, green: 0.39, blue: 0.25, alpha: 0.36)
-        }
-        return NSColor(calibratedRed: 0.78, green: 0.70, blue: 0.42, alpha: 0.34)
-    }
-
-    static let buttonFill = NSColor(name: nil) { appearance in
-        if appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
-            return NSColor(calibratedRed: 0.25, green: 0.24, blue: 0.22, alpha: 0.92)
-        }
-        return NSColor(calibratedRed: 0.96, green: 0.94, blue: 0.88, alpha: 0.95)
-    }
-
-    static let buttonBorder = NSColor(name: nil) { appearance in
-        if appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
-            return NSColor(calibratedRed: 0.40, green: 0.37, blue: 0.29, alpha: 0.70)
-        }
-        return NSColor(calibratedRed: 0.77, green: 0.70, blue: 0.52, alpha: 0.90)
-    }
-
-    static let selectionBorder = NSColor(name: nil) { appearance in
-        if appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
-            return NSColor(calibratedRed: 0.84, green: 0.74, blue: 0.44, alpha: 0.98)
-        }
-        return NSColor(calibratedRed: 0.63, green: 0.51, blue: 0.18, alpha: 0.98)
-    }
-
-    static let buttonText = NSColor(name: nil) { appearance in
-        if appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
-            return NSColor(calibratedWhite: 0.88, alpha: 1.0)
-        }
-        return NSColor(calibratedRed: 0.27, green: 0.25, blue: 0.19, alpha: 1.0)
-    }
-
-    static let selectionText = NSColor(name: nil) { appearance in
-        if appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
-            return NSColor(calibratedRed: 0.98, green: 0.92, blue: 0.72, alpha: 1.0)
-        }
-        return NSColor(calibratedRed: 0.42, green: 0.31, blue: 0.07, alpha: 1.0)
-    }
-}
-
 @MainActor
 final class MultiFunctionPopoverController: NSObject, NSPopoverDelegate {
     private let popover = NSPopover()
@@ -172,15 +113,16 @@ private final class MultiFunctionPopoverContentController: NSViewController {
     private var actionButtons: [NSButton] = []
     private var currentActionSet: MultiFunctionActionSet?
     private var selectedIndex = 0
+    private var palette: PopoverThemePalette?
 
     override func loadView() {
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: 288, height: 168))
+        let root = AppearanceAwarePopoverView(frame: NSRect(x: 0, y: 0, width: 288, height: 168))
         root.translatesAutoresizingMaskIntoConstraints = false
-        root.wantsLayer = true
-        root.layer?.backgroundColor = MultiFunctionPopoverTheme.contentBackground.cgColor
+        root.onAppearanceChanged = { [weak self] in
+            self?.applyThemeColors()
+        }
 
         titleLabel.font = .systemFont(ofSize: 13, weight: .semibold)
-        titleLabel.textColor = MultiFunctionPopoverTheme.titleText
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
 
         stackView.orientation = .vertical
@@ -203,6 +145,7 @@ private final class MultiFunctionPopoverContentController: NSViewController {
         ])
 
         view = root
+        applyThemeColors()
     }
 
     func configure(with actionSet: MultiFunctionActionSet) {
@@ -267,13 +210,23 @@ private final class MultiFunctionPopoverContentController: NSViewController {
     }
 
     private func updateSelectionAppearance() {
+        let activePalette = palette ?? PopoverTheme.palette(for: view.effectiveAppearance, kind: .functions)
         for (index, button) in actionButtons.enumerated() {
             let isSelected = index == selectedIndex
-            button.layer?.backgroundColor = isSelected ? MultiFunctionPopoverTheme.selectionFill.cgColor : MultiFunctionPopoverTheme.buttonFill.cgColor
+            button.layer?.backgroundColor = isSelected ? activePalette.selectionFill.cgColor : activePalette.buttonFill.cgColor
             button.layer?.borderWidth = isSelected ? 0.85 : 0.6
-            button.layer?.borderColor = isSelected ? MultiFunctionPopoverTheme.selectionBorder.cgColor : MultiFunctionPopoverTheme.buttonBorder.cgColor
-            button.contentTintColor = isSelected ? MultiFunctionPopoverTheme.selectionText : MultiFunctionPopoverTheme.buttonText
+            button.layer?.borderColor = isSelected ? activePalette.selectionBorder.cgColor : activePalette.buttonBorder.cgColor
+            button.contentTintColor = isSelected ? activePalette.selectionText : activePalette.buttonText
         }
+    }
+
+    private func applyThemeColors() {
+        palette = PopoverTheme.applyCommonColors(
+            kind: .functions,
+            rootView: view,
+            titleLabel: titleLabel
+        )
+        updateSelectionAppearance()
     }
 
     @objc

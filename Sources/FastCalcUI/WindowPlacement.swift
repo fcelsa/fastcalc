@@ -1,7 +1,7 @@
 import AppKit
 
 public enum WindowPlacement {
-    public static let minimumSize = NSSize(width: 420, height: 280)
+    public static let minimumSize = NSSize(width: 432, height: 280)
     public static let margin: CGFloat = 16
 
     public static func bottomRightFrame(on screen: NSScreen, size: NSSize = minimumSize) -> NSRect {

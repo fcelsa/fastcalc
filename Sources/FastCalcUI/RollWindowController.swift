@@ -36,6 +36,15 @@ private final class TapeTableView: NSTableView {
     }
 }
 
+private final class AppearanceAwareScrollView: NSScrollView {
+    var onAppearanceChanged: (() -> Void)?
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        onAppearanceChanged?()
+    }
+}
+
 private final class TapeSeparatorGraphicView: NSView {
     override var isFlipped: Bool { true }
 
@@ -317,7 +326,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
     private let settingsStore: AppSettingsStore
     private var engine: CalculatorEngine
     private var activeSettings: FastCalcFormatSettings
-    private let scrollView: NSScrollView
+    private let scrollView: AppearanceAwareScrollView
     private let tableView: TapeTableView
 
     private var committedRows: [TapeRow] = [] {
@@ -354,7 +363,8 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
     private var lastFullClearSnapshot: FullClearUndoSnapshot?
     private var isAdjustingWindowHeight = false
     private var isOperandColumnLocked = true
-    private let operandRightPadding: CGFloat = 16
+    // Reserve extra breathing room on the right so overlay scroller never clips text.
+    private let operandRightPadding: CGFloat = 26
     private var activeAlpha: CGFloat {
         CGFloat(max(0.1, min(1.0, activeSettings.activeWindowOpacity)))
     }
@@ -433,7 +443,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
         window.isOpaque = false
         window.alphaValue = CGFloat(max(0.1, min(1.0, activeSettings.inactiveWindowOpacity)))
 
-        self.scrollView = NSScrollView(frame: window.contentView?.bounds ?? .zero)
+        self.scrollView = AppearanceAwareScrollView(frame: window.contentView?.bounds ?? .zero)
         self.tableView = TapeTableView(frame: .zero)
 
         super.init(window: window)
@@ -1628,13 +1638,18 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
         }
 
         scrollView.hasVerticalScroller = true
-        scrollView.autohidesScrollers = false
         scrollView.hasHorizontalScroller = false
+        // Follow system scroller behavior (Finder-like): hide when not needed,
+        // show when content overflows according to the preferred style.
+        scrollView.autohidesScrollers = true
         scrollView.borderType = .noBorder
         scrollView.drawsBackground = true
         scrollView.backgroundColor = paperColor
         scrollView.documentView = tableView
         scrollView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.onAppearanceChanged = { [weak self] in
+            self?.applyThemeColors()
+        }
 
         statusBarView.translatesAutoresizingMaskIntoConstraints = false
         statusBarView.wantsLayer = true
@@ -1703,8 +1718,8 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
         if committedRows.isEmpty {
             committedRows = [Self.resetBaselineRow]
         }
-        updateStatusRow()
         reloadTape(moveToDraft: true)
+        applyThemeColors()
         DispatchQueue.main.async { [weak self] in
             self?.updateCalcColumnWidth()
         }
@@ -1905,6 +1920,68 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
             statusLabel.stringValue = L10n.Roll.statusGrandTotal(gtText)
         }
         window?.alphaValue = hasInputFocus ? activeAlpha : inactiveAlpha
+    }
+
+    private var isDarkModeEnabled: Bool {
+        let appearance = window?.effectiveAppearance ?? scrollView.effectiveAppearance
+        return appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    }
+
+    private func applyThemeColors() {
+        let mainBackground: NSColor
+        let paperBackground: NSColor
+        let statusTextColor: NSColor
+        let rowTextColor: NSColor
+        let statusBarBackground: NSColor
+
+        if isDarkModeEnabled {
+            let darkMain = NSColor(calibratedRed: 80.0 / 255.0, green: 75.0 / 255.0, blue: 51.0 / 255.0, alpha: 1.0)
+            mainBackground = darkMain
+            paperBackground = darkMain
+            statusTextColor = NSColor(calibratedWhite: 0.93, alpha: 0.98)
+            rowTextColor = NSColor(calibratedWhite: 0.92, alpha: 1.0)
+            statusBarBackground = NSColor(calibratedWhite: 1.0, alpha: 0.14)
+        } else {
+            mainBackground = NSColor(calibratedRed: 0.97, green: 0.95, blue: 0.90, alpha: 1.0)
+            paperBackground = NSColor(calibratedRed: 0.98, green: 0.97, blue: 0.92, alpha: 1.0)
+            statusTextColor = NSColor(calibratedRed: 0.22, green: 0.20, blue: 0.16, alpha: 0.98)
+            rowTextColor = NSColor(calibratedRed: 0.12, green: 0.12, blue: 0.10, alpha: 1.0)
+            statusBarBackground = NSColor(calibratedWhite: 1.0, alpha: 0.08)
+        }
+
+        window?.backgroundColor = mainBackground
+        scrollView.backgroundColor = paperBackground
+        tableView.backgroundColor = paperBackground
+        statusBarView.layer?.backgroundColor = statusBarBackground.cgColor
+
+        statusLabel.textColor = statusTextColor
+        fifoCountLabel.textColor = statusTextColor
+        cellColor = rowTextColor
+
+        tableView.reloadData()
+        updateStatusRow()
+    }
+
+    private var separatorRowBaseColor: NSColor {
+        if isDarkModeEnabled {
+            // Darker than the window base to keep total separators readable in dark mode.
+            return NSColor(calibratedRed: 0.23, green: 0.21, blue: 0.15, alpha: 0.56)
+        }
+        return NSColor(calibratedRed: 0.90, green: 0.86, blue: 0.78, alpha: 0.35)
+    }
+
+    private var separatorRowTextColor: NSColor {
+        if isDarkModeEnabled {
+            return NSColor(calibratedWhite: 0.86, alpha: 0.88)
+        }
+        return NSColor(calibratedWhite: 0.22, alpha: 0.72)
+    }
+
+    private var confirmedRowTextColor: NSColor {
+        if isDarkModeEnabled {
+            return NSColor(calibratedWhite: 0.90, alpha: 1.0)
+        }
+        return NSColor(calibratedWhite: 0.22, alpha: 1.0)
     }
 
     private func updateCalcColumnWidth() {
@@ -3750,12 +3827,12 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
         if data.kind == .separator, columnId == "calc" {
             return makeSeparatorGraphicCell(in: tableView, highlightColor: isSelectableSelectionRow(index: row, rows: rows) && markerSelectedRow == row
                 ? markerHighlightColor(for: data, index: row)
-                : NSColor(calibratedRed: 0.90, green: 0.86, blue: 0.78, alpha: 0.35))
+                : separatorRowBaseColor)
         }
 
         let isCursorRow = markerSelectedRow == row && isSelectableSelectionRow(index: row, rows: rows)
         let baseRowColor: NSColor = data.kind == .separator
-            ? NSColor(calibratedRed: 0.90, green: 0.86, blue: 0.78, alpha: 0.35)
+            ? separatorRowBaseColor
             : .clear
         let highlightColor = isCursorRow ? markerHighlightColor(for: data, index: row) : baseRowColor
 
@@ -3827,9 +3904,9 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
             if tableColumn?.identifier.rawValue == "special" {
                 label.textColor = .secondaryLabelColor
             } else if data.kind == .separator {
-                label.textColor = NSColor(calibratedWhite: 0.22, alpha: 0.72)
+                label.textColor = separatorRowTextColor
             } else if tableColumn?.identifier.rawValue == "note" || data.kind == .note || data.kind == .text {
-                label.textColor = NSColor(calibratedWhite: 0.22, alpha: 1.0)
+                label.textColor = confirmedRowTextColor
             } else if colId == "calc", let parsed = TapeFormatter.parseLocaleAwareDecimal(data.calc), parsed < 0 {
                 label.textColor = NSColor.systemRed
             } else {
@@ -3837,7 +3914,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
             }
             if isEditingTextCell {
                 label.drawsBackground = true
-                label.backgroundColor = NSColor(calibratedWhite: 1.0, alpha: 0.96)
+                label.backgroundColor = NSColor.textBackgroundColor
                 label.textColor = .labelColor
             } else {
                 label.drawsBackground = false
@@ -3883,9 +3960,9 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
             if colId == "special" {
                 label.textColor = .secondaryLabelColor
             } else if data.kind == .separator {
-                label.textColor = NSColor(calibratedWhite: 0.22, alpha: 0.72)
+                label.textColor = separatorRowTextColor
             } else if colId == "note" || data.kind == .note || data.kind == .text {
-                label.textColor = NSColor(calibratedWhite: 0.22, alpha: 1.0)
+                label.textColor = confirmedRowTextColor
             } else if colId == "calc", let parsed = TapeFormatter.parseLocaleAwareDecimal(data.calc), parsed < 0 {
                 label.textColor = NSColor.systemRed
             } else {
@@ -3893,7 +3970,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
             }
             if isEditingTextCell {
                 label.drawsBackground = true
-                label.backgroundColor = NSColor(calibratedWhite: 1.0, alpha: 0.96)
+                label.backgroundColor = NSColor.textBackgroundColor
                 label.textColor = .labelColor
             } else {
                 label.drawsBackground = false

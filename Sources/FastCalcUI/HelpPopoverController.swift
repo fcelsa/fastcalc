@@ -62,13 +62,13 @@ private final class HelpPopoverContentController: NSViewController {
     private let textView = NSTextView(frame: .zero)
 
     override func loadView() {
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 270))
+        let root = AppearanceAwarePopoverView(frame: NSRect(x: 0, y: 0, width: 360, height: 270))
         root.translatesAutoresizingMaskIntoConstraints = false
-        root.wantsLayer = true
-        root.layer?.backgroundColor = NSColor(calibratedRed: 0.99, green: 0.98, blue: 0.94, alpha: 1.0).cgColor
+        root.onAppearanceChanged = { [weak self] in
+            self?.applyThemeColors()
+        }
 
         titleLabel.font = .systemFont(ofSize: 13, weight: .semibold)
-        titleLabel.textColor = NSColor(calibratedRed: 0.25, green: 0.24, blue: 0.20, alpha: 1.0)
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
 
         let scrollView = NSScrollView(frame: .zero)
@@ -109,6 +109,7 @@ private final class HelpPopoverContentController: NSViewController {
         ])
 
         view = root
+        applyThemeColors()
     }
 
     func configure(title: String, lines: [String]) {
@@ -122,5 +123,14 @@ private final class HelpPopoverContentController: NSViewController {
         textView.string = visibleLines.joined(separator: "\n")
         textView.layoutManager?.ensureLayout(for: textView.textContainer!)
         textView.scrollToBeginningOfDocument(nil)
+    }
+
+    private func applyThemeColors() {
+        _ = PopoverTheme.applyCommonColors(
+            kind: .standard,
+            rootView: view,
+            titleLabel: titleLabel,
+            bodyTextView: textView
+        )
     }
 }

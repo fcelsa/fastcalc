@@ -110,13 +110,13 @@ private final class FIFOMemoryPopoverContentController: NSViewController {
     private let averageLabel = NSTextField(labelWithString: "")
 
     override func loadView() {
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: 308, height: 284))
+        let root = AppearanceAwarePopoverView(frame: NSRect(x: 0, y: 0, width: 308, height: 284))
         root.translatesAutoresizingMaskIntoConstraints = false
-        root.wantsLayer = true
-        root.layer?.backgroundColor = NSColor(calibratedRed: 0.99, green: 0.98, blue: 0.94, alpha: 1.0).cgColor
+        root.onAppearanceChanged = { [weak self] in
+            self?.applyThemeColors()
+        }
 
         titleLabel.font = .systemFont(ofSize: 13, weight: .semibold)
-        titleLabel.textColor = NSColor(calibratedRed: 0.25, green: 0.24, blue: 0.20, alpha: 1.0)
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
 
         let scrollView = NSScrollView(frame: .zero)
@@ -129,7 +129,6 @@ private final class FIFOMemoryPopoverContentController: NSViewController {
         textView.isEditable = false
         textView.isSelectable = true
         textView.drawsBackground = false
-        textView.textColor = NSColor(calibratedRed: 0.27, green: 0.25, blue: 0.19, alpha: 1.0)
         textView.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
         textView.textContainerInset = NSSize(width: 4, height: 6)
         textView.minSize = NSSize(width: 0, height: 0)
@@ -143,11 +142,9 @@ private final class FIFOMemoryPopoverContentController: NSViewController {
         scrollView.documentView = textView
 
         sumLabel.font = .monospacedSystemFont(ofSize: 12, weight: .semibold)
-        sumLabel.textColor = NSColor(calibratedRed: 0.33, green: 0.31, blue: 0.25, alpha: 1.0)
         sumLabel.translatesAutoresizingMaskIntoConstraints = false
 
         averageLabel.font = .monospacedSystemFont(ofSize: 12, weight: .semibold)
-        averageLabel.textColor = NSColor(calibratedRed: 0.33, green: 0.31, blue: 0.25, alpha: 1.0)
         averageLabel.translatesAutoresizingMaskIntoConstraints = false
 
         root.addSubview(titleLabel)
@@ -174,6 +171,7 @@ private final class FIFOMemoryPopoverContentController: NSViewController {
         ])
 
         view = root
+        applyThemeColors()
     }
 
     func configure(values: [Decimal], formatter: (Decimal) -> String) {
@@ -202,5 +200,15 @@ private final class FIFOMemoryPopoverContentController: NSViewController {
         sumLabel.stringValue = L10n.Roll.fifoPopoverSum(formatter(sum))
         averageLabel.stringValue = L10n.Roll.fifoPopoverAverage(formatter(average))
         textView.scrollToBeginningOfDocument(nil)
+    }
+
+    private func applyThemeColors() {
+        _ = PopoverTheme.applyCommonColors(
+            kind: .standard,
+            rootView: view,
+            titleLabel: titleLabel,
+            bodyTextView: textView,
+            secondaryLabels: [sumLabel, averageLabel]
+        )
     }
 }
