@@ -13,6 +13,7 @@ It doesn't have a typical on-screen input interface (numeric keypad and function
 - Paper-roll UI with editable rows for operators, percent values, and result inputs
 - Running total support with grand-total recall behavior
 - Percent handling with operator-aware conversion
+- Repeated equals for multiplication/division only: after `a * b =` or `a / b =`, typing a new first operand and pressing `=` reuses the same second operand
 - Single delete reset + double delete full clear behavior
 - Persistent app state (window frame, visibility, roll content, selection, scroll)
 - Decimal formatting settings:
@@ -84,7 +85,7 @@ The script:
 - `Delete` (single press): reset current calculation
 - `Delete` (double press within threshold): full clear (including roll); with title bar enabled, keeps current window position
 - `Option` + `Delete` (double press within threshold): full clear (including roll) and reset window position
-- `Cmd`+`Z` full clear undo 
+- `Cmd`+`Z` full clear undo
 - `Up` / `Down`: move editable row selection
 - `Home` / `End`: jump to first/last editable row
 - `Enter` on an editable committed row: edit row value
@@ -111,7 +112,7 @@ Text rows (`#`) and label (`N`) accepted characters:
 - tabs/newlines/control characters are sanitized (removed or normalized)
 
 All row with input operand are editable, recalculation is performed only for the relevant portion; also percent operation can be edited in the result row, for exampe:
-73 + 10% = 80,3 
+73 + 10% = 80,3
 difference is 7,3 and this row can be edited and will see difference % update.
 
 
@@ -260,11 +261,13 @@ sudo spctl --add /percorso/alla/FastCalc.app
 - ~~Implement macro/functions management (`F` Key ?)~~
 - ~~Adjust copy as image for a entire roll~~
 - ~~Adjust code for i18n and prepare for fast and easy l10n~~
-- Improve status bar behaviour and functionality
 - ~~Remove row numbering on separator — — — —~~
 - ~~Add save/load functionality~~
 - ~~Fix the bug when delta % calculation are edited~~
-- ~~Ability to put any number under selected row in the fifo memory~~
+- Ability to put any number under selected row in the fifo memory <--- reopen to fix it!
+- do it above with Option+M key...
+- M key alone put in fifo memory the current value of GT
+- Improve status bar behaviour and functionality
 
 ## License
 

@@ -249,6 +249,91 @@ struct CalculatorEngineTests {
         #expect(engine.snapshot().roll.count == 1)
     }
 
+    // Dopo una moltiplicazione, nuovo primo operando + '=' deve riusare il moltiplicatore precedente
+    @Test func repeatedMultiplicationUsesPreviousRightOperand() {
+        let engine = CalculatorEngine()
+
+        _ = engine.inputCharacter("6")
+        _ = engine.inputCharacter("*")
+        _ = engine.inputCharacter("2")
+        _ = engine.inputCharacter("5")
+        _ = engine.inputCharacter(".")
+        _ = engine.inputCharacter("4")
+        let first = engine.pressResult(.equals)
+
+        #expect(first.kind == .result)
+        #expect(first.value == Decimal(string: "152.4"))
+
+        _ = engine.inputCharacter("7")
+        let repeated = engine.pressResult(.equals)
+
+        #expect(repeated.kind == .result)
+        #expect(repeated.value == Decimal(string: "177.8"))
+        #expect(repeated.repeatedOperation?.op == .multiply)
+        #expect(repeated.repeatedOperation?.rhsExpression == "25.4")
+    }
+
+    // Dopo una divisione, nuovo primo operando + '=' deve riusare il divisore precedente
+    @Test func repeatedDivisionUsesPreviousRightOperand() {
+        let engine = CalculatorEngine()
+
+        _ = engine.inputCharacter("8")
+        _ = engine.inputCharacter("1")
+        _ = engine.inputCharacter("/")
+        _ = engine.inputCharacter("9")
+        let first = engine.pressResult(.equals)
+
+        #expect(first.kind == .result)
+        #expect(first.value == Decimal(9))
+
+        _ = engine.inputCharacter("7")
+        _ = engine.inputCharacter("2")
+        let repeated = engine.pressResult(.equals)
+
+        #expect(repeated.kind == .result)
+        #expect(repeated.value == Decimal(8))
+    }
+
+    // La ripetizione non deve attivarsi per operazioni diverse da * e /
+    @Test func repeatedResultAfterAdditionDoesNotReusePreviousOperation() {
+        let engine = CalculatorEngine()
+
+        _ = engine.inputCharacter("6")
+        _ = engine.inputCharacter("+")
+        _ = engine.inputCharacter("4")
+        let first = engine.pressResult(.equals)
+
+        #expect(first.kind == .result)
+        #expect(first.value == Decimal(10))
+
+        _ = engine.inputCharacter("7")
+        let next = engine.pressResult(.equals)
+
+        #expect(next.kind == .result)
+        #expect(next.value == Decimal(7))
+    }
+
+    // La rappresentazione della ripetizione deve mantenere il secondo operando in forma esplicita
+    @Test func repeatedOperationRollExpressionKeepsFullTypedRightOperand() {
+        let engine = CalculatorEngine()
+
+        _ = engine.inputCharacter("6")
+        _ = engine.inputCharacter("*")
+        _ = engine.inputCharacter("2")
+        _ = engine.inputCharacter("5")
+        _ = engine.inputCharacter(".")
+        _ = engine.inputCharacter("4")
+        _ = engine.inputCharacter("0")
+        _ = engine.pressResult(.equals)
+
+        _ = engine.inputCharacter("7")
+        _ = engine.pressResult(.equals)
+
+        let snapshot = engine.snapshot()
+        #expect(snapshot.roll.count == 2)
+        #expect(snapshot.roll[1].expression == "7 * 25.40 [equals]")
+    }
+
     // Risultato all'avvio è ignorato
     @Test func resultAtStartupIsIgnored() {
         let engine = CalculatorEngine()

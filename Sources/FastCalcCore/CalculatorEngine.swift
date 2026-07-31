@@ -1,6 +1,12 @@
 import Foundation
 
 public final class CalculatorEngine: @unchecked Sendable {
+    private struct RepeatedOperation: Sendable {
+        let op: CalculatorOperator
+        let rhs: Decimal
+        let rhsExpression: String
+    }
+
     private let outputFormatter: NumberFormatter = {
         let formatter = NumberFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -20,6 +26,7 @@ public final class CalculatorEngine: @unchecked Sendable {
     private var canRecallTotalizer = false
     private var lastResultHadOperator = false
     private var pendingStandalonePercentResult = false
+    private var repeatedOperation: RepeatedOperation?
     private var deleteTracker: DeletePressTracker
 
     public init(deleteThreshold: TimeInterval = 0.7) {
@@ -189,9 +196,17 @@ public final class CalculatorEngine: @unchecked Sendable {
             return ResultEvent(kind: .ignored, value: register ?? 0)
         }
 
-        let expression = expressionForResult(key: key)
-        let hadPendingOperator = pendingOperator != nil
-        let value = computeResultValue()
+        let inputValue = parseCurrentInput()
+        let reusedOperation = reusableOperationForResult(inputValue: inputValue)
+        let expression = expressionForResult(key: key, reusedOperation: reusedOperation)
+        let hadPendingOperator = pendingOperator != nil || reusedOperation != nil
+        let value = computeResultValue(inputValue: inputValue, reusedOperation: reusedOperation)
+        let repeatedOperationDisplay = reusedOperation.map {
+            RepeatedOperationDisplay(op: $0.op, rhs: $0.rhs, rhsExpression: $0.rhsExpression)
+        }
+
+        updateRepeatedOperationAfterResult(inputValue: inputValue, reusedOperation: reusedOperation)
+
         totalizer += value
         let output = format(value)
         roll.append(RollEntry(expression: expression, output: output))
@@ -204,7 +219,7 @@ public final class CalculatorEngine: @unchecked Sendable {
         pendingStandalonePercentResult = false
         deleteTracker.reset()
 
-        return ResultEvent(kind: .result, value: value)
+        return ResultEvent(kind: .result, value: value, repeatedOperation: repeatedOperationDisplay)
     }
 
     public func replaceRoll(with entries: [RollEntry]) {
@@ -277,6 +292,7 @@ public final class CalculatorEngine: @unchecked Sendable {
         canRecallTotalizer = false
         lastResultHadOperator = false
         pendingStandalonePercentResult = false
+        repeatedOperation = nil
     }
 
     private func fullClear() {
@@ -289,11 +305,14 @@ public final class CalculatorEngine: @unchecked Sendable {
         canRecallTotalizer = false
         lastResultHadOperator = false
         pendingStandalonePercentResult = false
+        repeatedOperation = nil
         deleteTracker.reset()
     }
 
-    private func computeResultValue() -> Decimal {
-        let inputValue = parseCurrentInput()
+    private func computeResultValue(inputValue: Decimal?, reusedOperation: RepeatedOperation?) -> Decimal {
+        if let reusedOperation, let lhs = inputValue {
+            return apply(reusedOperation.op, lhs: lhs, rhs: reusedOperation.rhs)
+        }
 
         if shouldUseStandalonePercentResult(), let inputValue {
             return inputValue
@@ -322,6 +341,37 @@ public final class CalculatorEngine: @unchecked Sendable {
         return 0
     }
 
+    private func reusableOperationForResult(inputValue: Decimal?) -> RepeatedOperation? {
+        guard pendingOperator == nil else { return nil }
+        guard inputValue != nil else { return nil }
+        return repeatedOperation
+    }
+
+    private func updateRepeatedOperationAfterResult(inputValue: Decimal?, reusedOperation: RepeatedOperation?) {
+        if let reusedOperation {
+            repeatedOperation = reusedOperation
+            return
+        }
+
+        guard !shouldUseStandalonePercentResult() else {
+            repeatedOperation = nil
+            return
+        }
+
+        guard let pendingOperator, let rhs = inputValue else {
+            repeatedOperation = nil
+            return
+        }
+
+        switch pendingOperator {
+        case .multiply, .divide:
+            let rhsExpression = currentInput.isEmpty ? format(rhs) : currentInput
+            repeatedOperation = RepeatedOperation(op: pendingOperator, rhs: rhs, rhsExpression: rhsExpression)
+        default:
+            repeatedOperation = nil
+        }
+    }
+
     private func shouldUseStandalonePercentResult() -> Bool {
         guard pendingStandalonePercentResult else { return false }
         guard pendingOperator == .multiply else { return false }
@@ -347,9 +397,13 @@ public final class CalculatorEngine: @unchecked Sendable {
         pendingStandalonePercentResult = false
     }
 
-    private func expressionForResult(key: ResultKey) -> String {
+    private func expressionForResult(key: ResultKey, reusedOperation: RepeatedOperation?) -> String {
         let left = register.map(format) ?? "0"
         let right = currentInput.isEmpty ? left : currentInput
+
+        if let reusedOperation {
+            return "\(right) \(reusedOperation.op.rawValue) \(reusedOperation.rhsExpression) [\(key.rawValue)]"
+        }
 
         if let op = pendingOperator {
             if currentInput.isEmpty {

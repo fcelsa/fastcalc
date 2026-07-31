@@ -31,6 +31,18 @@ public enum DeleteOutcome: Equatable, Sendable {
     case fullClear
 }
 
+public struct RepeatedOperationDisplay: Equatable, Sendable {
+    public let op: CalculatorOperator
+    public let rhs: Decimal
+    public let rhsExpression: String
+
+    public init(op: CalculatorOperator, rhs: Decimal, rhsExpression: String) {
+        self.op = op
+        self.rhs = rhs
+        self.rhsExpression = rhsExpression
+    }
+}
+
 public struct ResultEvent: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
         case ignored
@@ -40,10 +52,12 @@ public struct ResultEvent: Equatable, Sendable {
 
     public let kind: Kind
     public let value: Decimal
+    public let repeatedOperation: RepeatedOperationDisplay?
 
-    public init(kind: Kind, value: Decimal) {
+    public init(kind: Kind, value: Decimal, repeatedOperation: RepeatedOperationDisplay? = nil) {
         self.kind = kind
         self.value = value
+        self.repeatedOperation = repeatedOperation
     }
 }
 

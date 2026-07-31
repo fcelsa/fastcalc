@@ -3495,6 +3495,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
 
     private func handleResult(_ key: ResultKey) {
         let preResultSnapshot = engine.snapshot()
+        let parsedDraftValue = TapeFormatter.parseLocaleAwareDecimal(draftInput)
 
         if preResultSnapshot.pendingOperator == .power {
             guard draftInput.isEmpty || integerExponentFromDraft() != nil else {
@@ -3520,8 +3521,38 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
             return
         }
 
+        let result = engine.pressResult(key)
+        if result.kind == .ignored {
+            return
+        }
+
         var pendingCommittedRows: [TapeRow] = []
-        if let trace = pendingPercentTrace {
+        if let repeatedOperation = result.repeatedOperation,
+           preResultSnapshot.pendingOperator == nil,
+           pendingPercentTrace == nil,
+           key != .total,
+           let lhsValue = parsedDraftValue
+        {
+            let lhsLiteral = normalizedLiteralForRoll(draftInput, fallback: lhsValue)
+            let rhsLiteral = normalizedLiteralForRoll(repeatedOperation.rhsExpression, fallback: repeatedOperation.rhs)
+
+            pendingCommittedRows.append(
+                TapeRow(
+                    special: "",
+                    calc: lhsLiteral,
+                    operand: repeatedOperation.op.rawValue,
+                    kind: .committed
+                )
+            )
+            pendingCommittedRows.append(
+                TapeRow(
+                    special: "",
+                    calc: rhsLiteral,
+                    operand: "=",
+                    kind: .committed
+                )
+            )
+        } else if let trace = pendingPercentTrace {
             // For multiplication-percent flow (e.g. 25 * 25 % =), the result row itself
             // is the standalone percentage value. Do not duplicate it as an intermediate "=" row.
             if trace.pendingOperator != .multiply {
@@ -3535,13 +3566,8 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
                     )
                 )
             }
-        } else if let value = TapeFormatter.parseLocaleAwareDecimal(draftInput) {
+        } else if let value = parsedDraftValue {
             pendingCommittedRows.append(TapeRow(special: "", calc: TapeFormatter.formatDecimalForColumn(value), operand: "=", kind: .committed))
-        }
-
-        let result = engine.pressResult(key)
-        if result.kind == .ignored {
-            return
         }
 
         committedRows.append(contentsOf: pendingCommittedRows)
@@ -3581,6 +3607,14 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
 
         reloadTape(moveToDraft: true)
         saveCurrentState(isVisible: window?.isVisible ?? false)
+    }
+
+    private func normalizedLiteralForRoll(_ raw: String, fallback: Decimal) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            return TapeFormatter.formatDecimalForColumn(fallback)
+        }
+        return trimmed.replacingOccurrences(of: ".", with: ",")
     }
 
     private func handleBackspace() {
