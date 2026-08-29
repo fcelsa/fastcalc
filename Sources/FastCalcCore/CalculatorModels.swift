@@ -1,6 +1,6 @@
 import Foundation
 
-public enum CalculatorOperator: String, Sendable {
+public enum CalculatorOperator: String, Codable, Sendable {
     case add = "+"
     case subtract = "-"
     case multiply = "*"

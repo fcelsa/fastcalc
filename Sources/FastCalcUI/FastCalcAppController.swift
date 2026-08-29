@@ -60,6 +60,18 @@ public final class FastCalcAppController: NSObject, NSApplicationDelegate {
             },
             onMoveToScreen: { [weak self] screenIndex in
                 self?.moveWindowToScreen(screenIndex)
+            },
+            onSwitchQuickContext: { [weak self] slot in
+                self?.switchToQuickContext(slot)
+            },
+            onDuplicateIntoQuickContext: { [weak self] slot in
+                self?.duplicateCurrentStateIntoQuickContext(slot)
+            },
+            onClearQuickContext: { [weak self] slot in
+                self?.clearQuickContext(slot)
+            },
+            activeQuickContextSlotProvider: { [weak self] in
+                self?.windowController?.activeQuickContextSlot() ?? 1
             }
         )
         menuBar.install()
@@ -240,6 +252,18 @@ public final class FastCalcAppController: NSObject, NSApplicationDelegate {
         windowController?.openStateFromExternalFile()
     }
 
+    private func switchToQuickContext(_ slot: Int) {
+        windowController?.switchToQuickContext(slot: slot)
+    }
+
+    private func duplicateCurrentStateIntoQuickContext(_ slot: Int) {
+        windowController?.duplicateCurrentStateIntoQuickContext(slot: slot)
+    }
+
+    private func clearQuickContext(_ slot: Int) {
+        windowController?.clearQuickContext(slot: slot)
+    }
+
     private func moveWindowToScreen(_ screenIndex: Int) {
         windowController?.moveWindowToScreen(screenIndex, persistPreference: true)
     }
@@ -286,6 +310,14 @@ public final class FastCalcAppController: NSObject, NSApplicationDelegate {
         saveStateItem.keyEquivalentModifierMask = [.command]
         saveStateItem.target = self
         fileMenu.addItem(saveStateItem)
+
+        fileMenu.addItem(.separator())
+
+        let quickContextsRoot = NSMenuItem(title: L10n.Menu.quickContexts, action: nil, keyEquivalent: "")
+        let quickContextsMenu = NSMenu(title: L10n.Menu.quickContexts)
+        buildQuickContextsMenu(quickContextsMenu)
+        quickContextsRoot.submenu = quickContextsMenu
+        fileMenu.addItem(quickContextsRoot)
 
         fileMenu.addItem(.separator())
 
@@ -399,6 +431,21 @@ public final class FastCalcAppController: NSObject, NSApplicationDelegate {
     }
 
     @objc
+    private func switchQuickContextFromMenu(_ sender: NSMenuItem) {
+        switchToQuickContext(sender.tag)
+    }
+
+    @objc
+    private func duplicateIntoQuickContextFromMenu(_ sender: NSMenuItem) {
+        duplicateCurrentStateIntoQuickContext(sender.tag)
+    }
+
+    @objc
+    private func clearQuickContextFromMenu(_ sender: NSMenuItem) {
+        clearQuickContext(sender.tag)
+    }
+
+    @objc
     private func copyPreferredNumericFromMenu(_ sender: Any?) {
         copyPreferredNumericToClipboard()
     }
@@ -431,6 +478,35 @@ public final class FastCalcAppController: NSObject, NSApplicationDelegate {
     @objc
     private func quitFromMenu(_ sender: Any?) {
         NSApplication.shared.terminate(nil)
+    }
+
+    private func buildQuickContextsMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let activeSlot = windowController?.activeQuickContextSlot() ?? 1
+
+        for slot in 1...AppStateStore.quickContextSlotCount {
+            let switchItem = NSMenuItem(title: L10n.Menu.quickContext(slot), action: #selector(switchQuickContextFromMenu(_:)), keyEquivalent: String(slot))
+            switchItem.keyEquivalentModifierMask = [.command]
+            switchItem.target = self
+            switchItem.tag = slot
+            switchItem.state = activeSlot == slot ? .on : .off
+            menu.addItem(switchItem)
+
+            let duplicateItem = NSMenuItem(title: L10n.Menu.duplicateIntoQuickContext(slot), action: #selector(duplicateIntoQuickContextFromMenu(_:)), keyEquivalent: String(slot))
+            duplicateItem.keyEquivalentModifierMask = [.command, .option]
+            duplicateItem.target = self
+            duplicateItem.tag = slot
+            menu.addItem(duplicateItem)
+
+            let clearItem = NSMenuItem(title: L10n.Menu.clearQuickContext(slot), action: #selector(clearQuickContextFromMenu(_:)), keyEquivalent: "")
+            clearItem.target = self
+            clearItem.tag = slot
+            menu.addItem(clearItem)
+
+            if slot < AppStateStore.quickContextSlotCount {
+                menu.addItem(.separator())
+            }
+        }
     }
 
     // Esposto per la fase successiva di wiring tasti/engine.

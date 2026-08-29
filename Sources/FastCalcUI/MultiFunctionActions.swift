@@ -89,6 +89,7 @@ struct MultiFunctionActionSet {
             L10n.Help.sectionCalc,
             L10n.Help.lineResult,
             L10n.Help.lineFifo,
+            L10n.Help.lineQuickContexts,
             "",
             L10n.Help.sectionEdit,
             L10n.Help.lineBackspace,

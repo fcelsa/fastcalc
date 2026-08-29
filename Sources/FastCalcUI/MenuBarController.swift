@@ -14,6 +14,10 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
     private let onExportPDF: @MainActor () -> Void
     private let onOpenSettings: @MainActor () -> Void
     private let onMoveToScreen: @MainActor (Int) -> Void
+    private let onSwitchQuickContext: @MainActor (Int) -> Void
+    private let onDuplicateIntoQuickContext: @MainActor (Int) -> Void
+    private let onClearQuickContext: @MainActor (Int) -> Void
+    private let activeQuickContextSlotProvider: @MainActor () -> Int
 
     public init(
         onToggle: @escaping @MainActor () -> Void,
@@ -26,6 +30,10 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         onExportPDF: @escaping @MainActor () -> Void,
         onOpenSettings: @escaping @MainActor () -> Void,
         onMoveToScreen: @escaping @MainActor (Int) -> Void,
+        onSwitchQuickContext: @escaping @MainActor (Int) -> Void,
+        onDuplicateIntoQuickContext: @escaping @MainActor (Int) -> Void,
+        onClearQuickContext: @escaping @MainActor (Int) -> Void,
+        activeQuickContextSlotProvider: @escaping @MainActor () -> Int,
         settingsStore: AppSettingsStore = .shared
     ) {
         self.settingsStore = settingsStore
@@ -39,6 +47,10 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         self.onExportPDF = onExportPDF
         self.onOpenSettings = onOpenSettings
         self.onMoveToScreen = onMoveToScreen
+        self.onSwitchQuickContext = onSwitchQuickContext
+        self.onDuplicateIntoQuickContext = onDuplicateIntoQuickContext
+        self.onClearQuickContext = onClearQuickContext
+        self.activeQuickContextSlotProvider = activeQuickContextSlotProvider
         super.init()
     }
 
@@ -120,6 +132,12 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         saveStateItem.keyEquivalentModifierMask = [.command]
         saveStateItem.target = self
         menu.addItem(saveStateItem)
+
+        let quickContextsRoot = NSMenuItem(title: L10n.Menu.quickContexts, action: nil, keyEquivalent: "")
+        let quickContextsMenu = NSMenu(title: L10n.Menu.quickContexts)
+        rebuildQuickContextsMenu(quickContextsMenu)
+        quickContextsRoot.submenu = quickContextsMenu
+        menu.addItem(quickContextsRoot)
 
         let printItem = NSMenuItem(title: L10n.Menu.print, action: #selector(printTape), keyEquivalent: "p")
         printItem.keyEquivalentModifierMask = [.command]
@@ -214,7 +232,51 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
     }
 
     @objc
+    private func switchQuickContext(_ sender: NSMenuItem) {
+        onSwitchQuickContext(sender.tag)
+    }
+
+    @objc
+    private func duplicateIntoQuickContext(_ sender: NSMenuItem) {
+        onDuplicateIntoQuickContext(sender.tag)
+    }
+
+    @objc
+    private func clearQuickContext(_ sender: NSMenuItem) {
+        onClearQuickContext(sender.tag)
+    }
+
+    @objc
     private func quit() {
         NSApplication.shared.terminate(nil)
+    }
+
+    private func rebuildQuickContextsMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let activeSlot = activeQuickContextSlotProvider()
+
+        for slot in 1...AppStateStore.quickContextSlotCount {
+            let switchItem = NSMenuItem(title: L10n.Menu.quickContext(slot), action: #selector(switchQuickContext(_:)), keyEquivalent: String(slot))
+            switchItem.keyEquivalentModifierMask = [.command]
+            switchItem.target = self
+            switchItem.tag = slot
+            switchItem.state = activeSlot == slot ? .on : .off
+            menu.addItem(switchItem)
+
+            let duplicateItem = NSMenuItem(title: L10n.Menu.duplicateIntoQuickContext(slot), action: #selector(duplicateIntoQuickContext(_:)), keyEquivalent: String(slot))
+            duplicateItem.keyEquivalentModifierMask = [.command, .option]
+            duplicateItem.target = self
+            duplicateItem.tag = slot
+            menu.addItem(duplicateItem)
+
+            let clearItem = NSMenuItem(title: L10n.Menu.clearQuickContext(slot), action: #selector(clearQuickContext(_:)), keyEquivalent: "")
+            clearItem.target = self
+            clearItem.tag = slot
+            menu.addItem(clearItem)
+
+            if slot < AppStateStore.quickContextSlotCount {
+                menu.addItem(.separator())
+            }
+        }
     }
 }

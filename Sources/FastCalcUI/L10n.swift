@@ -71,6 +71,7 @@ enum L10n {
         static var copyText: String { text("menu.item.copyText", "Copy as text", "Menu item") }
         static var copyImage: String { text("menu.item.copyImage", "Copy as image", "Menu item") }
         static var moveToScreen: String { text("menu.item.moveToScreen", "Move to screen", "Menu item title") }
+        static var quickContexts: String { text("menu.item.quickContexts", "Quick contexts", "Menu item title") }
         static var quit: String { text("menu.item.quit", "Quit", "Status menu item") }
 
         static func toggleWithHotKey(_ hotKey: String) -> String {
@@ -96,6 +97,33 @@ enum L10n {
                 "menu.item.screen",
                 "Screen %1$d",
                 "Menu item for selecting screen index (1-based)",
+                index
+            )
+        }
+
+        static func quickContext(_ index: Int) -> String {
+            format(
+                "menu.item.quickContext",
+                "Context %1$d",
+                "Menu item for selecting quick context slot",
+                index
+            )
+        }
+
+        static func duplicateIntoQuickContext(_ index: Int) -> String {
+            format(
+                "menu.item.duplicateIntoQuickContext",
+                "Duplicate current into context %1$d",
+                "Menu item for duplicating current state into a quick context slot",
+                index
+            )
+        }
+
+        static func clearQuickContext(_ index: Int) -> String {
+            format(
+                "menu.item.clearQuickContext",
+                "Clear context %1$d",
+                "Menu item for clearing a quick context slot",
                 index
             )
         }
@@ -245,6 +273,7 @@ enum L10n {
         static var linePopoverSelect: String { text("help.line.popover.select", "- 1..9 / arrows / Enter / Esc : popover selection", "Help line") }
         static var lineResult: String { text("help.line.result", "- Enter or = or T : result", "Help line") }
         static var lineFifo: String { text("help.line.fifo", "- M / R : enqueue selected value / recall, Option+R: FIFO list", "Help line") }
+        static var lineQuickContexts: String { text("help.line.quickContexts", "- Cmd+1..5 : switch context, Cmd+Opt+1..5 : duplicate into context", "Help line") }
         static var lineBackspace: String { text("help.line.backspace", "- Backspace : delete one character", "Help line") }
         static var lineDelete: String { text("help.line.delete", "- Delete x2 : full reset", "Help line") }
         static var lineOptionDelete: String { text("help.line.optionDelete", "- Option + Delete x2 : reset + position", "Help line") }

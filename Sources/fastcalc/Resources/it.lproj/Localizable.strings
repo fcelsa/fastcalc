@@ -23,6 +23,7 @@
 "help.line.p" = "- P : popover potenze e radice";
 "help.line.popover.select" = "- 1..9 / frecce / Enter / Esc : selezione nel popover";
 "help.line.result" = "- Enter o = o T : risultato";
+"help.line.quickContexts" = "- Cmd+1..5 : cambia contesto, Cmd+Opt+1..5 : duplica nel contesto";
 "help.line.undo" = "- Cmd+Z : undo full clear";
 "help.section.calc" = "CALCOLO E MEMORIA";
 "help.section.edit" = "MODIFICA";
@@ -42,6 +43,10 @@
 "menu.item.openState" = "Apri...";
 "menu.item.paste" = "Incolla";
 "menu.item.print" = "Stampa...";
+"menu.item.quickContext" = "Contesto %1$d";
+"menu.item.quickContexts" = "Contesti rapidi";
+"menu.item.duplicateIntoQuickContext" = "Duplica il corrente nel contesto %1$d";
+"menu.item.clearQuickContext" = "Svuota contesto %1$d";
 "menu.item.quit" = "Esci";
 "menu.item.redo" = "Ripristina";
 "menu.item.saveState" = "Salva...";

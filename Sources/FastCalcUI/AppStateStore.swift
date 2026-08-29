@@ -1,4 +1,5 @@
 import AppKit
+import FastCalcCore
 
 public enum AppStateExternalFileError: LocalizedError {
     case invalidFileURL
@@ -55,6 +56,111 @@ public struct FastCalcAppState: Equatable {
     }
 }
 
+public struct QuickContextPercentTrace: Equatable, Codable {
+    public var convertedValue: Decimal
+    public var pendingOperator: CalculatorOperator?
+    public var baseValue: Decimal?
+
+    public init(
+        convertedValue: Decimal,
+        pendingOperator: CalculatorOperator?,
+        baseValue: Decimal?
+    ) {
+        self.convertedValue = convertedValue
+        self.pendingOperator = pendingOperator
+        self.baseValue = baseValue
+    }
+}
+
+public struct QuickContextSlotState: Equatable, Codable {
+    public var slot: Int
+    public var rollText: String
+    public var selectedLocation: Int
+    public var scrollOffsetY: Double
+    public var totalizerFIFO: [Decimal]
+    public var draftInput: String
+    public var draftCursor: Int
+    public var hasPendingLeadingNegativeSign: Bool
+    public var isNoteModeActive: Bool
+    public var noteEditingRow: Int?
+    public var noteOriginalText: String
+    public var noteDraftInput: String
+    public var isTextModeActive: Bool
+    public var textEditingRow: Int?
+    public var textOriginalText: String
+    public var textDraftInput: String
+    public var pendingPercentTrace: QuickContextPercentTrace?
+
+    public init(
+        slot: Int,
+        rollText: String = "",
+        selectedLocation: Int = 0,
+        scrollOffsetY: Double = 0,
+        totalizerFIFO: [Decimal] = [],
+        draftInput: String = "",
+        draftCursor: Int = 0,
+        hasPendingLeadingNegativeSign: Bool = false,
+        isNoteModeActive: Bool = false,
+        noteEditingRow: Int? = nil,
+        noteOriginalText: String = "",
+        noteDraftInput: String = "",
+        isTextModeActive: Bool = false,
+        textEditingRow: Int? = nil,
+        textOriginalText: String = "",
+        textDraftInput: String = "",
+        pendingPercentTrace: QuickContextPercentTrace? = nil
+    ) {
+        self.slot = slot
+        self.rollText = rollText
+        self.selectedLocation = selectedLocation
+        self.scrollOffsetY = scrollOffsetY
+        self.totalizerFIFO = totalizerFIFO
+        self.draftInput = draftInput
+        self.draftCursor = draftCursor
+        self.hasPendingLeadingNegativeSign = hasPendingLeadingNegativeSign
+        self.isNoteModeActive = isNoteModeActive
+        self.noteEditingRow = noteEditingRow
+        self.noteOriginalText = noteOriginalText
+        self.noteDraftInput = noteDraftInput
+        self.isTextModeActive = isTextModeActive
+        self.textEditingRow = textEditingRow
+        self.textOriginalText = textOriginalText
+        self.textDraftInput = textDraftInput
+        self.pendingPercentTrace = pendingPercentTrace
+    }
+
+    public init(slot: Int, appState: FastCalcAppState) {
+        self.init(
+            slot: slot,
+            rollText: appState.rollText,
+            selectedLocation: appState.selectedLocation,
+            scrollOffsetY: appState.scrollOffsetY,
+            totalizerFIFO: appState.totalizerFIFO
+        )
+    }
+
+    public var appState: FastCalcAppState {
+        FastCalcAppState(
+            rollText: rollText,
+            selectedLocation: selectedLocation,
+            scrollOffsetY: scrollOffsetY,
+            windowFrame: nil,
+            windowVisible: false,
+            totalizerFIFO: totalizerFIFO
+        )
+    }
+}
+
+public struct QuickContextStoreState: Equatable, Codable {
+    public var activeSlot: Int
+    public var slots: [QuickContextSlotState]
+
+    public init(activeSlot: Int, slots: [QuickContextSlotState]) {
+        self.activeSlot = activeSlot
+        self.slots = slots
+    }
+}
+
 public final class AppStateStore {
     private struct ExternalStatePayload: Codable {
         let rollText: String
@@ -75,6 +181,7 @@ public final class AppStateStore {
     private let defaults: UserDefaults
     private let prefix = "fastcalc.appstate"
     private let fileManager: FileManager
+    public static let quickContextSlotCount = 5
 
     private let externalFormatIdentifier = "fastcalc-state"
     private let externalFormatVersion = 1
@@ -82,6 +189,10 @@ public final class AppStateStore {
     private let maxRollTextLength = 2_000_000
     private let maxFIFOItems = 20_000
     private let supportedExternalExtensions: Set<String> = ["fastcalc", "fcalc"]
+
+    private var quickContextStoreKey: String {
+        "\(prefix).quickContexts"
+    }
 
     private static func makeExternalFilenameDateFormatter() -> DateFormatter {
         let formatter = DateFormatter()
@@ -112,6 +223,37 @@ public final class AppStateStore {
     }
 
     public func load() -> FastCalcAppState {
+        loadLegacyState()
+    }
+
+    public func loadQuickContextStore() -> QuickContextStoreState {
+        let fallbackState = loadLegacyState()
+        guard let data = defaults.data(forKey: quickContextStoreKey) else {
+            return QuickContextStoreState(
+                activeSlot: 1,
+                slots: [QuickContextSlotState(slot: 1, appState: fallbackState)]
+            )
+        }
+
+        let decoder = JSONDecoder()
+        guard let decoded = try? decoder.decode(QuickContextStoreState.self, from: data) else {
+            return QuickContextStoreState(
+                activeSlot: 1,
+                slots: [QuickContextSlotState(slot: 1, appState: fallbackState)]
+            )
+        }
+
+        return normalizedQuickContextStore(decoded, fallbackState: fallbackState)
+    }
+
+    public func saveQuickContextStore(_ store: QuickContextStoreState) {
+        let normalized = normalizedQuickContextStore(store, fallbackState: loadLegacyState())
+        let encoder = JSONEncoder()
+        guard let data = try? encoder.encode(normalized) else { return }
+        defaults.set(data, forKey: quickContextStoreKey)
+    }
+
+    private func loadLegacyState() -> FastCalcAppState {
         let rollText = defaults.string(forKey: "\(prefix).rollText") ?? ""
         let selectedLocation = defaults.integer(forKey: "\(prefix).selectedLocation")
         let scrollOffsetY = defaults.double(forKey: "\(prefix).scrollOffsetY")
@@ -132,6 +274,32 @@ public final class AppStateStore {
             windowVisible: windowVisible,
             totalizerFIFO: totalizerFIFO
         )
+    }
+
+    private func normalizedQuickContextStore(
+        _ store: QuickContextStoreState,
+        fallbackState: FastCalcAppState
+    ) -> QuickContextStoreState {
+        var seenSlots = Set<Int>()
+        var normalizedSlots: [QuickContextSlotState] = []
+
+        for slotState in store.slots.sorted(by: { $0.slot < $1.slot }) {
+            guard (1...Self.quickContextSlotCount).contains(slotState.slot) else { continue }
+            guard !seenSlots.contains(slotState.slot) else { continue }
+            normalizedSlots.append(slotState)
+            seenSlots.insert(slotState.slot)
+        }
+
+        if normalizedSlots.isEmpty {
+            normalizedSlots = [QuickContextSlotState(slot: 1, appState: fallbackState)]
+            seenSlots = [1]
+        }
+
+        let normalizedActiveSlot = seenSlots.contains(store.activeSlot)
+            ? store.activeSlot
+            : normalizedSlots[0].slot
+
+        return QuickContextStoreState(activeSlot: normalizedActiveSlot, slots: normalizedSlots)
     }
 
     public func save(_ state: FastCalcAppState) {
@@ -155,7 +323,8 @@ public final class AppStateStore {
             "\(prefix).scrollOffsetY",
             "\(prefix).windowVisible",
             "\(prefix).windowFrame",
-            "\(prefix).totalizerFIFO"
+            "\(prefix).totalizerFIFO",
+            quickContextStoreKey
         ].forEach(defaults.removeObject(forKey:))
     }
 

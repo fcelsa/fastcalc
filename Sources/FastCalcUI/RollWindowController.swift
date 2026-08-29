@@ -69,10 +69,16 @@ private final class TapeSeparatorGraphicView: NSView {
 }
 
 private final class StatusLedView: NSView {
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-        layer?.cornerRadius = 4
+    private let slotCount: Int
+    private let ledDiameter: CGFloat = 8
+    private let ledSpacing: CGFloat = 4
+    private var ledViews: [NSView] = []
+
+    init(slotCount: Int) {
+        self.slotCount = max(1, slotCount)
+        super.init(frame: .zero)
+        wantsLayer = false
+        setupLeds()
     }
 
     @available(*, unavailable)
@@ -80,22 +86,51 @@ private final class StatusLedView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func setOn(_ isOn: Bool) {
-        setState(isFocused: isOn, hasQueuedFIFO: false)
+    override var intrinsicContentSize: NSSize {
+        let width = (CGFloat(slotCount) * ledDiameter) + (CGFloat(max(0, slotCount - 1)) * ledSpacing)
+        return NSSize(width: width, height: ledDiameter)
     }
 
-    func setState(isFocused: Bool, hasQueuedFIFO: Bool) {
-        let color: NSColor
-        if hasQueuedFIFO {
-            color = isFocused
-                ? NSColor.systemOrange
-                : NSColor.systemOrange.withAlphaComponent(0.35)
-        } else {
-            color = isFocused
-                ? NSColor.systemGreen
-                : NSColor(calibratedWhite: 0.45, alpha: 0.25)
+    func setActiveSlot(_ slot: Int, isFocused: Bool) {
+        let activeColor = isFocused ? NSColor.systemGreen : NSColor.systemOrange
+        let inactiveColor = NSColor(calibratedWhite: 0.45, alpha: 0.25)
+
+        for (index, ledView) in ledViews.enumerated() {
+            let isActive = (index + 1) == slot
+            ledView.layer?.backgroundColor = (isActive ? activeColor : inactiveColor).cgColor
         }
-        layer?.backgroundColor = color.cgColor
+    }
+
+    private func setupLeds() {
+        var previousLed: NSView?
+
+        for index in 0..<slotCount {
+            let ledView = NSView(frame: .zero)
+            ledView.translatesAutoresizingMaskIntoConstraints = false
+            ledView.wantsLayer = true
+            ledView.layer?.cornerRadius = ledDiameter / 2
+            ledView.layer?.backgroundColor = NSColor(calibratedWhite: 0.45, alpha: 0.25).cgColor
+            addSubview(ledView)
+            ledViews.append(ledView)
+
+            NSLayoutConstraint.activate([
+                ledView.widthAnchor.constraint(equalToConstant: ledDiameter),
+                ledView.heightAnchor.constraint(equalToConstant: ledDiameter),
+                ledView.centerYAnchor.constraint(equalTo: centerYAnchor)
+            ])
+
+            if let previousLed {
+                ledView.leadingAnchor.constraint(equalTo: previousLed.trailingAnchor, constant: ledSpacing).isActive = true
+            } else {
+                ledView.leadingAnchor.constraint(equalTo: leadingAnchor).isActive = true
+            }
+
+            if index == slotCount - 1 {
+                ledView.trailingAnchor.constraint(equalTo: trailingAnchor).isActive = true
+            }
+
+            previousLed = ledView
+        }
     }
 }
 
@@ -325,6 +360,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
     private let stateStore: AppStateStore
     private let settingsStore: AppSettingsStore
     private var engine: CalculatorEngine
+    private var quickContextStore: QuickContextStoreState
     private var activeSettings: FastCalcFormatSettings
     private let scrollView: AppearanceAwareScrollView
     private let tableView: TapeTableView
@@ -384,7 +420,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
     private var cachedDisplayRows: [TapeRow]?
 
     private let statusBarView = NSView(frame: .zero)
-    private let statusLedView = StatusLedView(frame: .zero)
+    private let statusLedView = StatusLedView(slotCount: AppStateStore.quickContextSlotCount)
     private let fifoCountLabel = NSTextField(labelWithString: "")
     private var fifoCountWidthConstraint: NSLayoutConstraint?
     private let speechSynthesizer = AVSpeechSynthesizer()
@@ -414,6 +450,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
         self.stateStore = stateStore
         self.settingsStore = .shared
         self.engine = CalculatorEngine()
+        self.quickContextStore = stateStore.loadQuickContextStore()
         self.activeSettings = settingsStore.loadFormattingSettings()
 
         let contentSize = WindowPlacement.minimumSize
@@ -460,7 +497,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
             object: nil
         )
         applyWindowBehaviorSettings(repositionToPreferredScreen: false)
-        restoreState(stateStore.load())
+        restoreQuickContextState(currentQuickContextState())
     }
 
     @available(*, unavailable)
@@ -1698,7 +1735,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
 
             statusLedView.leadingAnchor.constraint(equalTo: statusBarView.leadingAnchor, constant: 8),
             statusLedView.centerYAnchor.constraint(equalTo: statusBarView.centerYAnchor),
-            statusLedView.widthAnchor.constraint(equalToConstant: 8),
+            statusLedView.widthAnchor.constraint(equalToConstant: statusLedView.intrinsicContentSize.width),
             statusLedView.heightAnchor.constraint(equalToConstant: 8),
 
             fifoCountLabel.leadingAnchor.constraint(equalTo: statusLedView.trailingAnchor, constant: 6),
@@ -1787,22 +1824,10 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
     }
 
     private func saveCurrentState(isVisible: Bool) {
-        let snapshot = engine.snapshot()
-        let text = committedRows
-            .map { "\($0.special)\t\($0.calc)\t\($0.operand)\t\($0.annotation)\t\($0.kind.rawValue)" }
-            .joined(separator: "\n")
-
-        let frameToPersist: NSRect? = activeSettings.floatingWindowEnabled ? window?.frame : nil
-
-        let state = FastCalcAppState(
-            rollText: text,
-            selectedLocation: tableView.selectedRow,
-            scrollOffsetY: scrollView.contentView.bounds.origin.y,
-            windowFrame: frameToPersist,
-            windowVisible: isVisible,
-            totalizerFIFO: snapshot.totalizerFIFO
-        )
+        let state = currentAppState(isVisible: isVisible)
         stateStore.save(state)
+        upsertQuickContextState(currentQuickContextStateSnapshot())
+        stateStore.saveQuickContextStore(quickContextStore)
     }
 
     private func restoreState(_ state: FastCalcAppState) {
@@ -1847,6 +1872,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
         isEditingModeActive = false
         pendingPercentTrace = nil
         engine.replaceTotalizerFIFO(with: state.totalizerFIFO)
+        recomputeCommittedRows(editedRowIndex: nil)
         reloadTape(moveToDraft: false)
 
         let selected = min(max(0, state.selectedLocation), max(0, displayRows().count - 1))
@@ -1858,8 +1884,49 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
         }
 
         DispatchQueue.main.async { [weak self] in
-            self?.scrollToBottom()
+            self?.restoreScrollPosition(state.scrollOffsetY)
         }
+    }
+
+    public func switchToQuickContext(slot: Int) {
+        guard (1...AppStateStore.quickContextSlotCount).contains(slot) else { return }
+        guard slot != quickContextStore.activeSlot else { return }
+
+        saveCurrentState(isVisible: window?.isVisible ?? false)
+        quickContextStore.activeSlot = slot
+
+        let targetState = quickContextStore.slots.first(where: { $0.slot == slot }) ?? QuickContextSlotState(slot: slot)
+        upsertQuickContextState(targetState)
+        restoreQuickContextState(targetState)
+        saveCurrentState(isVisible: window?.isVisible ?? false)
+    }
+
+    public func duplicateCurrentStateIntoQuickContext(slot: Int) {
+        guard (1...AppStateStore.quickContextSlotCount).contains(slot) else { return }
+
+        let duplicatedState = currentQuickContextStateSnapshot(for: slot)
+        quickContextStore.activeSlot = slot
+        upsertQuickContextState(duplicatedState)
+        restoreQuickContextState(duplicatedState)
+        saveCurrentState(isVisible: window?.isVisible ?? false)
+    }
+
+    public func clearQuickContext(slot: Int) {
+        guard (1...AppStateStore.quickContextSlotCount).contains(slot) else { return }
+
+        let clearedState = QuickContextSlotState(slot: slot)
+        upsertQuickContextState(clearedState)
+
+        if slot == quickContextStore.activeSlot {
+            restoreQuickContextState(clearedState)
+            saveCurrentState(isVisible: window?.isVisible ?? false)
+        } else {
+            stateStore.saveQuickContextStore(quickContextStore)
+        }
+    }
+
+    public func activeQuickContextSlot() -> Int {
+        quickContextStore.activeSlot
     }
 
     public func windowDidResize(_ notification: Notification) {
@@ -1902,7 +1969,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
         let gtText = TapeFormatter.formatDecimalForColumn(snapshot.totalizer, settings: activeSettings)
         let hasQueuedFIFO = fifoCount > 0
 
-        statusLedView.setState(isFocused: hasInputFocus, hasQueuedFIFO: hasQueuedFIFO)
+        statusLedView.setActiveSlot(activeQuickContextSlot(), isFocused: hasInputFocus)
 
         if hasQueuedFIFO {
             fifoCountLabel.stringValue = String(fifoCount)
@@ -1920,6 +1987,124 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
             statusLabel.stringValue = L10n.Roll.statusGrandTotal(gtText)
         }
         window?.alphaValue = hasInputFocus ? activeAlpha : inactiveAlpha
+    }
+
+    private func currentAppState(isVisible: Bool) -> FastCalcAppState {
+        let snapshot = engine.snapshot()
+        let frameToPersist: NSRect? = activeSettings.floatingWindowEnabled ? window?.frame : nil
+
+        return FastCalcAppState(
+            rollText: serializedRollText(from: committedRows),
+            selectedLocation: tableView.selectedRow,
+            scrollOffsetY: scrollView.contentView.bounds.origin.y,
+            windowFrame: frameToPersist,
+            windowVisible: isVisible,
+            totalizerFIFO: snapshot.totalizerFIFO
+        )
+    }
+
+    private func currentQuickContextState() -> QuickContextSlotState {
+        quickContextStore.slots.first(where: { $0.slot == quickContextStore.activeSlot })
+            ?? QuickContextSlotState(slot: quickContextStore.activeSlot)
+    }
+
+    private func currentQuickContextStateSnapshot(for slot: Int? = nil) -> QuickContextSlotState {
+        let snapshot = engine.snapshot()
+
+        return QuickContextSlotState(
+            slot: slot ?? quickContextStore.activeSlot,
+            rollText: serializedRollText(from: committedRows),
+            selectedLocation: tableView.selectedRow,
+            scrollOffsetY: scrollView.contentView.bounds.origin.y,
+            totalizerFIFO: snapshot.totalizerFIFO,
+            draftInput: draftInput,
+            draftCursor: draftCursor,
+            hasPendingLeadingNegativeSign: hasPendingLeadingNegativeSign,
+            isNoteModeActive: isNoteModeActive,
+            noteEditingRow: noteEditingRow,
+            noteOriginalText: noteOriginalText,
+            noteDraftInput: noteDraftInput,
+            isTextModeActive: isTextModeActive,
+            textEditingRow: textEditingRow,
+            textOriginalText: textOriginalText,
+            textDraftInput: textDraftInput,
+            pendingPercentTrace: pendingPercentTrace.map {
+                QuickContextPercentTrace(
+                    convertedValue: $0.convertedValue,
+                    pendingOperator: $0.pendingOperator,
+                    baseValue: $0.baseValue
+                )
+            }
+        )
+    }
+
+    private func upsertQuickContextState(_ state: QuickContextSlotState) {
+        if let existingIndex = quickContextStore.slots.firstIndex(where: { $0.slot == state.slot }) {
+            quickContextStore.slots[existingIndex] = state
+        } else {
+            quickContextStore.slots.append(state)
+            quickContextStore.slots.sort(by: { $0.slot < $1.slot })
+        }
+    }
+
+    private func restoreQuickContextState(_ state: QuickContextSlotState) {
+        var baseState = state.appState
+        let persistedState = stateStore.load()
+        baseState.windowFrame = persistedState.windowFrame
+        baseState.windowVisible = persistedState.windowVisible
+        restoreState(baseState)
+
+        draftInput = state.draftInput
+        draftCursor = min(max(0, state.draftCursor), draftInput.count)
+        hasPendingLeadingNegativeSign = state.hasPendingLeadingNegativeSign
+        isNoteModeActive = state.isNoteModeActive
+        noteEditingRow = state.noteEditingRow
+        noteOriginalText = state.noteOriginalText
+        noteDraftInput = state.noteDraftInput
+        isTextModeActive = state.isTextModeActive
+        textEditingRow = state.textEditingRow
+        textOriginalText = state.textOriginalText
+        textDraftInput = state.textDraftInput
+        pendingPercentTrace = state.pendingPercentTrace.map {
+            PercentTrace(
+                convertedValue: $0.convertedValue,
+                pendingOperator: $0.pendingOperator,
+                baseValue: $0.baseValue
+            )
+        }
+        editingCommittedRow = nil
+        isEditingModeActive = false
+
+        engine.replaceTotalizerFIFO(with: state.totalizerFIFO)
+        recomputeCommittedRows(editedRowIndex: nil)
+        replayDraftIntoEngineIfNeeded()
+        reloadTape(moveToDraft: false)
+
+        let selected = min(max(0, state.selectedLocation), max(0, displayRows().count - 1))
+        if displayRows().count > 0 {
+            let previous = markerSelectedRow
+            tableView.selectRowIndexes(IndexSet(integer: selected), byExtendingSelection: false)
+            markerSelectedRow = selected
+            refreshCursorMarker(previous: previous, current: markerSelectedRow)
+        }
+
+        DispatchQueue.main.async { [weak self] in
+            self?.restoreScrollPosition(state.scrollOffsetY)
+        }
+    }
+
+    private func serializedRollText(from rows: [TapeRow]) -> String {
+        rows
+            .map { "\($0.special)\t\($0.calc)\t\($0.operand)\t\($0.annotation)\t\($0.kind.rawValue)" }
+            .joined(separator: "\n")
+    }
+
+    private func restoreScrollPosition(_ scrollOffsetY: Double) {
+        guard let documentView = scrollView.documentView else { return }
+        let maxOffset = max(0, documentView.bounds.height - scrollView.contentView.bounds.height)
+        let clampedOffset = min(max(0, CGFloat(scrollOffsetY)), maxOffset)
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: clampedOffset))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
     }
 
     private var isDarkModeEnabled: Bool {
@@ -2425,6 +2610,20 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
            chars == "v"
         {
             return pasteNumericFromClipboardIfAvailable()
+        }
+
+        if event.modifierFlags.contains(.command),
+           let chars = event.charactersIgnoringModifiers,
+           chars.count == 1,
+           let digit = chars.first?.wholeNumberValue,
+           (1...AppStateStore.quickContextSlotCount).contains(digit)
+        {
+            if event.modifierFlags.contains(.option) {
+                duplicateCurrentStateIntoQuickContext(slot: digit)
+            } else {
+                switchToQuickContext(slot: digit)
+            }
+            return true
         }
 
         // Let standard command shortcuts (for example Cmd+S/Cmd+O) propagate to menu handlers.

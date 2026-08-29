@@ -86,6 +86,8 @@ The script:
 - `Delete` (double press within threshold): full clear (including roll); with title bar enabled, keeps current window position
 - `Option` + `Delete` (double press within threshold): full clear (including roll) and reset window position
 - `Cmd`+`Z` full clear undo
+- `Cmd`+`1...5`: switch to quick context slot 1...5
+- `Cmd`+`Option`+`1...5`: duplicate current calculation into quick context slot 1...5 and switch there
 - `Up` / `Down`: move editable row selection
 - `Home` / `End`: jump to first/last editable row
 - `Enter` on an editable committed row: edit row value

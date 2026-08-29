@@ -23,6 +23,7 @@
 "help.line.p" = "- P : powers and square root popover";
 "help.line.popover.select" = "- 1..9 / arrows / Enter / Esc : popover selection";
 "help.line.result" = "- Enter or = or T : result";
+"help.line.quickContexts" = "- Cmd+1..5 : switch context, Cmd+Opt+1..5 : duplicate into context";
 "help.line.undo" = "- Cmd+Z : undo full clear";
 "help.section.calc" = "CALCULATION & MEMORY";
 "help.section.edit" = "EDIT";
@@ -42,6 +43,10 @@
 "menu.item.openState" = "Open...";
 "menu.item.paste" = "Paste";
 "menu.item.print" = "Print...";
+"menu.item.quickContext" = "Context %1$d";
+"menu.item.quickContexts" = "Quick contexts";
+"menu.item.duplicateIntoQuickContext" = "Duplicate current into context %1$d";
+"menu.item.clearQuickContext" = "Clear context %1$d";
 "menu.item.quit" = "Quit";
 "menu.item.redo" = "Redo";
 "menu.item.saveState" = "Save...";
