@@ -119,6 +119,10 @@ Notes for `F` actions:
 - User functions are configured in Settings, tab `Funzioni utente`.
 - Each function has: `Nome`, `Simbolo` (max 2 characters, Unicode/emoji allowed), `Calcolo`.
 - `Calcolo` can reference current operand using `x` (or `{x}`), example: `(x*1.22)+5`.
+- Expressions support decimal numbers, `x`, `{x}`, parentheses, unary signs, `+`, `-`,
+  `*`, `/`, integer powers with `^`, and postfix `%`.
+- Expressions are limited to 256 characters, powers to a magnitude of 1,000, and nesting
+  to a bounded depth. Executable code, selectors, key paths, and function calls are not accepted.
 
 Text rows (`#`) and label (`N`) accepted characters:
 - letters and numbers

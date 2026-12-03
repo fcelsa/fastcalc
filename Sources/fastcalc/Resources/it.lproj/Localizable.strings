@@ -96,7 +96,7 @@
 "settings.checkbox.showTitlebar" = "Mostra barra del titolo";
 "settings.function.defaultExpression" = "x";
 "settings.function.defaultName" = "Nuova funzione";
-"settings.hint.function" = "Usa x (o {x}) come operando corrente. Disattiva Result only per sviluppare nel roll solo espressioni digitabili dalla tastiera.";
+"settings.hint.function" = "Usa x (o {x}) con + - * /, parentesi, potenze intere ^ e % postfisso. Disattiva Result only per sviluppare nel roll solo espressioni digitabili dalla tastiera.";
 "settings.hint.hotKeyAvoidReserved" = "Evita combinazioni gia usate dal sistema (es. Cmd+Space, Cmd+Tab).";
 "settings.hint.hotKeyPressNew" = "Premi la nuova combinazione. Esc per annullare.";
 "settings.hint.hotKeyRegistrationCancelled" = "Registrazione annullata.";

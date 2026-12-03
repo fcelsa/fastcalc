@@ -3,6 +3,7 @@
 //
 
 import Carbon.HIToolbox
+import FastCalcCore
 import Foundation
 
 public enum DecimalDisplayMode: String, Sendable {
@@ -54,9 +55,9 @@ public struct UserDefinedFunction: Equatable, Codable, Sendable {
 
     public init(id: String = UUID().uuidString, label: String, note: String = "", expression: String, resultOnly: Bool = true) {
         self.id = id
-        self.label = label
+        self.label = String(label.prefix(64))
         self.note = String(note.prefix(12))
-        self.expression = expression
+        self.expression = UserFunctionExpressionEvaluator.bounded(expression)
         self.resultOnly = resultOnly
     }
 
@@ -65,12 +66,14 @@ public struct UserDefinedFunction: Equatable, Codable, Sendable {
         let legacyContainer = try decoder.container(keyedBy: LegacyCodingKeys.self)
 
         self.id = try container.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString
-        self.label = try container.decodeIfPresent(String.self, forKey: .label)
+        let decodedLabel = try container.decodeIfPresent(String.self, forKey: .label)
             ?? legacyContainer.decodeIfPresent(String.self, forKey: .name)
             ?? ""
+        self.label = String(decodedLabel.prefix(64))
         let decodedNote = try container.decodeIfPresent(String.self, forKey: .note) ?? ""
         self.note = String(decodedNote.prefix(12))
-        self.expression = try container.decode(String.self, forKey: .expression)
+        let decodedExpression = try container.decode(String.self, forKey: .expression)
+        self.expression = UserFunctionExpressionEvaluator.bounded(decodedExpression)
         self.resultOnly = try container.decodeIfPresent(Bool.self, forKey: .resultOnly) ?? true
     }
 }

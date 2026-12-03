@@ -96,7 +96,7 @@
 "settings.checkbox.showTitlebar" = "Show title bar";
 "settings.function.defaultExpression" = "x";
 "settings.function.defaultName" = "New function";
-"settings.hint.function" = "Use x (or {x}) as current operand. Disable Result only to replay only keyboard-typeable expressions into the roll.";
+"settings.hint.function" = "Use x (or {x}) with + - * /, parentheses, integer ^ powers, and postfix %. Disable Result only to replay only keyboard-typeable expressions into the roll.";
 "settings.hint.hotKeyAvoidReserved" = "Avoid combinations already used by the system (for example Cmd+Space, Cmd+Tab).";
 "settings.hint.hotKeyPressNew" = "Press the new combination. Esc to cancel.";
 "settings.hint.hotKeyRegistrationCancelled" = "Registration cancelled.";

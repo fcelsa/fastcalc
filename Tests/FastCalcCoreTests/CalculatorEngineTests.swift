@@ -705,4 +705,14 @@ struct CalculatorEngineTests {
 
         #expect(engine.snapshot().roll.count == 512)
     }
+
+    @Test func numericInputIsBounded() {
+        let engine = CalculatorEngine()
+
+        for _ in 0..<300 {
+            _ = engine.inputCharacter("1")
+        }
+
+        #expect(engine.snapshot().currentInput.count == 256)
+    }
 }

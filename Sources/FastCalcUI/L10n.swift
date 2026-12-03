@@ -179,7 +179,7 @@ enum L10n {
         static var functionHint: String {
             text(
                 "settings.hint.function",
-                "Use x (or {x}) as current operand. Disable Result only to replay only keyboard-typeable expressions into the roll.",
+                "Use x (or {x}) with + - * /, parentheses, integer ^ powers, and postfix %. Disable Result only to replay only keyboard-typeable expressions into the roll.",
                 "Functions tab hint"
             )
         }

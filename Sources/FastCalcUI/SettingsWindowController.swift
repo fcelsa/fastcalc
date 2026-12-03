@@ -4,6 +4,7 @@
 
 import AppKit
 import Carbon.HIToolbox
+import FastCalcCore
 
 @MainActor
 /// Preferences window controller for formatting, window behavior and user-defined functions.
@@ -1080,9 +1081,11 @@ public final class SettingsWindowController: NSWindowController, NSTableViewData
         guard let selectedFunctionIndex else { return }
         guard selectedFunctionIndex >= 0, selectedFunctionIndex < draftFunctions.count else { return }
 
-        let name = functionNameField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = String(functionNameField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).prefix(64))
         let note = String(functionNoteField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).prefix(12))
-        let expression = functionExpressionField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let expression = UserFunctionExpressionEvaluator.bounded(
+            functionExpressionField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
 
         draftFunctions[selectedFunctionIndex].label = name.isEmpty ? L10n.Settings.functionDefaultName : name
         draftFunctions[selectedFunctionIndex].note = note
@@ -1091,6 +1094,12 @@ public final class SettingsWindowController: NSWindowController, NSTableViewData
 
         if functionNoteField.stringValue != draftFunctions[selectedFunctionIndex].note {
             functionNoteField.stringValue = draftFunctions[selectedFunctionIndex].note
+        }
+        if functionNameField.stringValue != draftFunctions[selectedFunctionIndex].label {
+            functionNameField.stringValue = draftFunctions[selectedFunctionIndex].label
+        }
+        if functionExpressionField.stringValue != draftFunctions[selectedFunctionIndex].expression {
+            functionExpressionField.stringValue = draftFunctions[selectedFunctionIndex].expression
         }
 
         persistUserFunctions()

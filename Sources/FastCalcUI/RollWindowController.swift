@@ -414,6 +414,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
     private let minimumCalcColumnWidth: CGFloat = 120
     private let maxInlineNoteCharacters = 12
     private let maxTextRowCharacters = 20
+    private let maxNumericInputCharacters = 256
     private let maxWindowHeightFraction: CGFloat = 0.80
     private var hasInputFocus = false
     private var markerSelectedRow = -1
@@ -2255,7 +2256,11 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
             .replacingOccurrences(of: "\u{00A0}", with: "")
             .replacingOccurrences(of: " ", with: "")
 
-        guard let value = TapeFormatter.parseLocaleAwareDecimal(normalized) else { return false }
+        guard normalized.count <= maxNumericInputCharacters,
+              let value = TapeFormatter.parseLocaleAwareDecimal(normalized)
+        else {
+            return false
+        }
 
         engine.replaceCurrentInput(with: value)
         let plain = NSDecimalNumber(decimal: value).stringValue
@@ -3148,7 +3153,12 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
 
     private func makeReplayExpression(from expression: String, inputLiteral: String) -> String? {
         let trimmed = expression.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
+        guard !trimmed.isEmpty,
+              trimmed.count <= UserFunctionExpressionEvaluator.maximumExpressionLength,
+              trimmed.utf8.count <= UserFunctionExpressionEvaluator.maximumExpressionLength
+        else {
+            return nil
+        }
 
         var replay = trimmed.replacingOccurrences(of: "{x}", with: inputLiteral)
         replay = substituteStandaloneX(in: replay, with: inputLiteral)
@@ -3234,19 +3244,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
     private static let allowedUserFunctionScalars = CharacterSet(charactersIn: "0123456789xX{}.,+-*/^%√Dd")
 
     private func evaluateUserFunction(_ expression: String, input: Decimal) -> Decimal? {
-        let xLiteral = NSDecimalNumber(decimal: input).stringValue
-
-        let expandedExpression = expression.replacingOccurrences(of: "{x}", with: "(\(xLiteral))")
-        let replaced = substituteStandaloneX(in: expandedExpression, with: "(\(xLiteral))")
-        guard let finalExpression = normalizeUserFunctionNumericLiterals(in: replaced, decimalSeparator: ".") else {
-            return nil
-        }
-        let evaluated = NSExpression(format: finalExpression).expressionValue(with: nil, context: nil)
-
-        if let number = evaluated as? NSNumber {
-            return number.decimalValue
-        }
-        return nil
+        try? UserFunctionExpressionEvaluator().evaluate(expression, x: input)
     }
 
     @discardableResult
@@ -3459,6 +3457,11 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
            draftInput.contains(where: { $0 == "," || $0 == "." })
         {
             // Ignore additional decimal separators after the first one.
+            return
+        }
+
+        guard draftInput.count < maxNumericInputCharacters else {
+            NSSound.beep()
             return
         }
 

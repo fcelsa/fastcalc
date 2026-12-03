@@ -6,6 +6,7 @@ import Foundation
 
 public final class CalculatorEngine: @unchecked Sendable {
     private static let maximumRollEntries = 512
+    private static let maximumInputLength = 256
 
     private struct RepeatedOperation: Sendable {
         let op: CalculatorOperator
@@ -43,6 +44,7 @@ public final class CalculatorEngine: @unchecked Sendable {
     public func inputCharacter(_ character: Character) -> Bool {
         switch character {
         case "0"..."9":
+            guard currentInput.count < Self.maximumInputLength else { return false }
             currentInput.append(character)
             canRecallTotalizer = false
             lastResultHadOperator = false
@@ -120,6 +122,7 @@ public final class CalculatorEngine: @unchecked Sendable {
     }
 
     public func appendDecimalSeparator() {
+        guard currentInput.count < Self.maximumInputLength else { return }
         if currentInput.isEmpty {
             currentInput = "0."
         } else if currentInput == "-" {
