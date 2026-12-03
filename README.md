@@ -171,9 +171,10 @@ Security and compatibility notes:
 - Format identifier and version are validated during import.
 - Unsupported versions are rejected.
 - Import is restricted to local files with allowed extensions.
-- File size is capped to avoid loading oversized payloads.
-- Payload validation includes FIFO decimal parsing and bounds checks.
-- Export uses atomic write and restrictive file permissions when possible.
+- File size is capped at 5 MB and checked from file metadata before decoding.
+- Calculation tapes are limited to 512 rows, with at most 1,000 characters per row.
+- Payload validation includes FIFO decimal parsing, numeric bounds, row limits, and window-frame checks.
+- Export uses an atomic write and applies restrictive POSIX permissions (`0600`).
 
 ## Resources
 

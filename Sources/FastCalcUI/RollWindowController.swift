@@ -1485,7 +1485,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
             }
         }
 
-        committedRows = rebuiltRows
+        committedRows = Array(rebuiltRows.suffix(AppStateStore.maximumTapeRows))
         replayEngine.replaceTotalizerFIFO(with: preservedFIFO)
         engine = replayEngine
     }
@@ -1849,7 +1849,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
                 let kind = parts.count > 4
                     ? TapeRowKind(rawValue: parts[4]) ?? rowKindFromStoredData(calc: calc, operand: operand)
                     : rowKindFromStoredData(calc: calc, operand: operand)
-                committedRows.append(TapeRow(special: special, calc: calc, operand: operand, annotation: annotation, kind: kind))
+                appendCommittedRow(TapeRow(special: special, calc: calc, operand: operand, annotation: annotation, kind: kind))
             }
         }
 
@@ -2095,8 +2095,25 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
 
     private func serializedRollText(from rows: [TapeRow]) -> String {
         rows
+            .suffix(AppStateStore.maximumTapeRows)
             .map { "\($0.special)\t\($0.calc)\t\($0.operand)\t\($0.annotation)\t\($0.kind.rawValue)" }
             .joined(separator: "\n")
+    }
+
+    private func trimCommittedRows() {
+        guard committedRows.count > AppStateStore.maximumTapeRows else { return }
+        committedRows.removeFirst(committedRows.count - AppStateStore.maximumTapeRows)
+    }
+
+    private func appendCommittedRow(_ row: TapeRow) {
+        committedRows.append(row)
+        trimCommittedRows()
+    }
+
+    private func appendCommittedRows(_ rows: [TapeRow]) {
+        guard !rows.isEmpty else { return }
+        committedRows.append(contentsOf: rows)
+        trimCommittedRows()
     }
 
     private func restoreScrollPosition(_ scrollOffsetY: Double) {
@@ -2406,7 +2423,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
         } else {
             let sanitized = sanitizeTextRowInput(textDraftInput).trimmingCharacters(in: .whitespacesAndNewlines)
             if !sanitized.isEmpty {
-                committedRows.append(TapeRow(special: "", calc: String(sanitized.prefix(maxTextRowCharacters)), operand: "#", kind: .text))
+                appendCommittedRow(TapeRow(special: "", calc: String(sanitized.prefix(maxTextRowCharacters)), operand: "#", kind: .text))
             }
         }
 
@@ -2531,7 +2548,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
         } else {
             let sanitized = sanitizeNoteText(noteDraftInput).trimmingCharacters(in: .whitespacesAndNewlines)
             if !sanitized.isEmpty {
-                committedRows.append(TapeRow(special: "", calc: "", operand: "", annotation: String(sanitized.prefix(maxInlineNoteCharacters)), kind: .note))
+                appendCommittedRow(TapeRow(special: "", calc: "", operand: "", annotation: String(sanitized.prefix(maxInlineNoteCharacters)), kind: .note))
             }
         }
 
@@ -2944,7 +2961,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
         draftCursor = 0
 
         if committedRows.last.map(classifyRowRole) != "reset" {
-            committedRows.append(Self.resetBaselineRow)
+            appendCommittedRow(Self.resetBaselineRow)
         }
 
         setDraftFromDecimal(normalizedValues[0])
@@ -3239,7 +3256,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
             return false
         }
 
-        committedRows.append(
+        appendCommittedRow(
             TapeRow(
                 special: "",
                 calc: TapeFormatter.formatDecimalForColumn(value),
@@ -3396,7 +3413,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
         hasPendingLeadingNegativeSign = false
 
         if let originalValue {
-            committedRows.append(
+            appendCommittedRow(
                 TapeRow(
                     special: "",
                     calc: TapeFormatter.formatDecimalForColumn(originalValue),
@@ -3499,7 +3516,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
 
         if let value = TapeFormatter.parseLocaleAwareDecimal(draftInput) {
             let visualValue = visualValueForOperatorCommit(from: value, snapshot: snapshot)
-            committedRows.append(TapeRow(special: "", calc: TapeFormatter.formatDecimalForColumn(visualValue), operand: op, kind: .committed))
+            appendCommittedRow(TapeRow(special: "", calc: TapeFormatter.formatDecimalForColumn(visualValue), operand: op, kind: .committed))
         } else if snapshot.pendingOperator == nil, let register = snapshot.register {
             // Keep the lhs explicit when continuing from a recalled total/register value.
             let continuationValue: Decimal
@@ -3509,7 +3526,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
             } else {
                 continuationValue = register
             }
-            committedRows.append(TapeRow(special: "", calc: TapeFormatter.formatDecimalForColumn(continuationValue), operand: op, kind: .committed))
+            appendCommittedRow(TapeRow(special: "", calc: TapeFormatter.formatDecimalForColumn(continuationValue), operand: op, kind: .committed))
         }
 
         _ = engine.inputCharacter(ch)
@@ -3561,7 +3578,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
     }
 
     private func restoreFromFullClearUndoSnapshot(_ snapshot: FullClearUndoSnapshot) {
-        committedRows = snapshot.committedRows
+        committedRows = Array(snapshot.committedRows.suffix(AppStateStore.maximumTapeRows))
         draftInput = snapshot.draftInput
         draftCursor = min(max(0, snapshot.draftCursor), draftInput.count)
         hasPendingLeadingNegativeSign = snapshot.hasPendingLeadingNegativeSign
@@ -3769,10 +3786,10 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
             pendingCommittedRows.append(TapeRow(special: "", calc: TapeFormatter.formatDecimalForColumn(value), operand: "=", kind: .committed))
         }
 
-        committedRows.append(contentsOf: pendingCommittedRows)
+        appendCommittedRows(pendingCommittedRows)
 
         if result.kind == .totalRecall {
-            committedRows.append(makeTotalSeparatorRow())
+            appendCommittedRow(makeTotalSeparatorRow())
         }
 
         let op: String
@@ -3793,10 +3810,10 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
 
         let resultMarker = kind == .result ? TapeFormatter.resultIndicator(for: result.value, settings: activeSettings) : ""
         let resultOperand = resultMarker.isEmpty ? op : resultMarker
-        committedRows.append(TapeRow(special: "", calc: TapeFormatter.formatDecimalForColumn(result.value), operand: resultOperand, kind: kind))
+        appendCommittedRow(TapeRow(special: "", calc: TapeFormatter.formatDecimalForColumn(result.value), operand: resultOperand, kind: kind))
 
         if result.kind == .totalRecall {
-            committedRows.append(makeTotalSeparatorRow())
+            appendCommittedRow(makeTotalSeparatorRow())
         }
 
         draftInput = ""
@@ -3889,7 +3906,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
         } else {
             draftInput = ""
             draftCursor = 0
-            committedRows.append(Self.resetBaselineRow)
+            appendCommittedRow(Self.resetBaselineRow)
         }
 
         reloadTape(moveToDraft: true)

@@ -5,6 +5,8 @@
 import Foundation
 
 public final class CalculatorEngine: @unchecked Sendable {
+    private static let maximumRollEntries = 512
+
     private struct RepeatedOperation: Sendable {
         let op: CalculatorOperator
         let rhs: Decimal
@@ -180,7 +182,7 @@ public final class CalculatorEngine: @unchecked Sendable {
 
             let recalledTotal = totalizer
             let totalText = format(recalledTotal)
-            roll.append(RollEntry(expression: "TOTAL [\(key.rawValue)]", output: totalText))
+            appendRollEntry(RollEntry(expression: "TOTAL [\(key.rawValue)]", output: totalText))
 
             // After printing the grand total, start a new accumulation cycle.
             register = recalledTotal
@@ -213,7 +215,7 @@ public final class CalculatorEngine: @unchecked Sendable {
 
         totalizer += value
         let output = format(value)
-        roll.append(RollEntry(expression: expression, output: output))
+        appendRollEntry(RollEntry(expression: expression, output: output))
 
         register = value
         pendingOperator = nil
@@ -227,7 +229,7 @@ public final class CalculatorEngine: @unchecked Sendable {
     }
 
     public func replaceRoll(with entries: [RollEntry]) {
-        roll = entries
+        roll = Array(entries.suffix(Self.maximumRollEntries))
     }
 
     public func replaceCurrentInput(with value: Decimal) {
@@ -297,6 +299,13 @@ public final class CalculatorEngine: @unchecked Sendable {
         lastResultHadOperator = false
         pendingStandalonePercentResult = false
         repeatedOperation = nil
+    }
+
+    private func appendRollEntry(_ entry: RollEntry) {
+        roll.append(entry)
+        if roll.count > Self.maximumRollEntries {
+            roll.removeFirst(roll.count - Self.maximumRollEntries)
+        }
     }
 
     private func fullClear() {

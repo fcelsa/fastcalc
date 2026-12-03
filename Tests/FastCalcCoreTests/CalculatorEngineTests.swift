@@ -694,4 +694,15 @@ struct CalculatorEngineTests {
         let none = engine.recallNextEnqueuedTotalizer()
         #expect(none == nil)
     }
+
+    @Test func rollHistoryIsBoundedToRecentEntries() {
+        let engine = CalculatorEngine()
+
+        for _ in 0...600 {
+            _ = engine.inputCharacter("1")
+            _ = engine.pressResult(.enter)
+        }
+
+        #expect(engine.snapshot().roll.count == 512)
+    }
 }

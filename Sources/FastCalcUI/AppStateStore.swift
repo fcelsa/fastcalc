@@ -190,9 +190,12 @@ public final class AppStateStore {
     private let externalFormatIdentifier = "fastcalc-state"
     private let externalFormatVersion = 1
     private let maxExternalFileSizeBytes = 5_000_000
-    private let maxRollTextLength = 2_000_000
+    private let maxRollTextLength = 512_000
+    private let maxRollLineLength = 1_000
     private let maxFIFOItems = 20_000
+    private let maxQuickContextFileSizeBytes = 5_000_000
     private let supportedExternalExtensions: Set<String> = ["fastcalc", "fcalc"]
+    public static let maximumTapeRows = 512
 
     private var quickContextStoreKey: String {
         "\(prefix).quickContexts"
@@ -239,6 +242,13 @@ public final class AppStateStore {
             )
         }
 
+        guard data.count <= maxQuickContextFileSizeBytes else {
+            return QuickContextStoreState(
+                activeSlot: 1,
+                slots: [QuickContextSlotState(slot: 1, appState: fallbackState)]
+            )
+        }
+
         let decoder = JSONDecoder()
         guard let decoded = try? decoder.decode(QuickContextStoreState.self, from: data) else {
             return QuickContextStoreState(
@@ -254,16 +264,17 @@ public final class AppStateStore {
         let normalized = normalizedQuickContextStore(store, fallbackState: loadLegacyState())
         let encoder = JSONEncoder()
         guard let data = try? encoder.encode(normalized) else { return }
+        guard data.count <= maxQuickContextFileSizeBytes else { return }
         defaults.set(data, forKey: quickContextStoreKey)
     }
 
     private func loadLegacyState() -> FastCalcAppState {
-        let rollText = defaults.string(forKey: "\(prefix).rollText") ?? ""
+        let rollText = cappedRollText(defaults.string(forKey: "\(prefix).rollText") ?? "")
         let selectedLocation = defaults.integer(forKey: "\(prefix).selectedLocation")
         let scrollOffsetY = defaults.double(forKey: "\(prefix).scrollOffsetY")
         let windowVisible = defaults.bool(forKey: "\(prefix).windowVisible")
         let totalizerFIFOStrings = defaults.array(forKey: "\(prefix).totalizerFIFO") as? [String] ?? []
-        let totalizerFIFO = totalizerFIFOStrings.compactMap { Decimal(string: $0) }
+        let totalizerFIFO = Array(totalizerFIFOStrings.suffix(maxFIFOItems)).compactMap { Decimal(string: $0) }
 
         var frame: NSRect?
         if let frameString = defaults.string(forKey: "\(prefix).windowFrame") {
@@ -290,7 +301,24 @@ public final class AppStateStore {
         for slotState in store.slots.sorted(by: { $0.slot < $1.slot }) {
             guard (1...Self.quickContextSlotCount).contains(slotState.slot) else { continue }
             guard !seenSlots.contains(slotState.slot) else { continue }
-            normalizedSlots.append(slotState)
+            var normalizedSlot = slotState
+            normalizedSlot.rollText = cappedRollText(slotState.rollText)
+            normalizedSlot.totalizerFIFO = Array(slotState.totalizerFIFO.suffix(maxFIFOItems))
+            normalizedSlot.draftInput = String(slotState.draftInput.prefix(256))
+            normalizedSlot.noteDraftInput = String(slotState.noteDraftInput.prefix(12))
+            normalizedSlot.textDraftInput = String(slotState.textDraftInput.prefix(20))
+            normalizedSlot.draftCursor = max(0, min(slotState.draftCursor, normalizedSlot.draftInput.count))
+            normalizedSlot.selectedLocation = max(0, min(slotState.selectedLocation, Self.maximumTapeRows))
+            normalizedSlot.scrollOffsetY = slotState.scrollOffsetY.isFinite ? slotState.scrollOffsetY : 0
+            normalizedSlot.noteOriginalText = String(slotState.noteOriginalText.prefix(12))
+            normalizedSlot.textOriginalText = String(slotState.textOriginalText.prefix(20))
+            normalizedSlot.noteEditingRow = slotState.noteEditingRow.map {
+                max(0, min($0, Self.maximumTapeRows - 1))
+            }
+            normalizedSlot.textEditingRow = slotState.textEditingRow.map {
+                max(0, min($0, Self.maximumTapeRows - 1))
+            }
+            normalizedSlots.append(normalizedSlot)
             seenSlots.insert(slotState.slot)
         }
 
@@ -307,11 +335,12 @@ public final class AppStateStore {
     }
 
     public func save(_ state: FastCalcAppState) {
-        defaults.set(state.rollText, forKey: "\(prefix).rollText")
+        defaults.set(cappedRollText(state.rollText), forKey: "\(prefix).rollText")
         defaults.set(state.selectedLocation, forKey: "\(prefix).selectedLocation")
         defaults.set(state.scrollOffsetY, forKey: "\(prefix).scrollOffsetY")
         defaults.set(state.windowVisible, forKey: "\(prefix).windowVisible")
-        defaults.set(state.totalizerFIFO.map { NSDecimalNumber(decimal: $0).stringValue }, forKey: "\(prefix).totalizerFIFO")
+        let boundedFIFO = state.totalizerFIFO.suffix(maxFIFOItems)
+        defaults.set(boundedFIFO.map { NSDecimalNumber(decimal: $0).stringValue }, forKey: "\(prefix).totalizerFIFO")
 
         if let windowFrame = state.windowFrame {
             defaults.set(NSStringFromRect(windowFrame), forKey: "\(prefix).windowFrame")
@@ -361,10 +390,14 @@ public final class AppStateStore {
 
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        _ = try appState(from: payload)
         let data = try encoder.encode(envelope)
+        if data.count > maxExternalFileSizeBytes {
+            throw AppStateExternalFileError.fileTooLarge(maxBytes: maxExternalFileSizeBytes)
+        }
         try data.write(to: fileURL, options: .atomic)
 
-        try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
+        try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
     }
 
     public func exportCurrentStateToExternalFile(
@@ -376,6 +409,13 @@ public final class AppStateStore {
 
     public func importStateFromExternalFile(at fileURL: URL) throws -> FastCalcAppState {
         try validateExternalFileURL(fileURL)
+
+        let attributes = try fileManager.attributesOfItem(atPath: fileURL.path)
+        if let fileSize = (attributes[.size] as? NSNumber)?.int64Value,
+           fileSize > Int64(maxExternalFileSizeBytes)
+        {
+            throw AppStateExternalFileError.fileTooLarge(maxBytes: maxExternalFileSizeBytes)
+        }
 
         let data = try Data(contentsOf: fileURL, options: .mappedIfSafe)
         if data.count > maxExternalFileSizeBytes {
@@ -419,12 +459,20 @@ public final class AppStateStore {
             throw AppStateExternalFileError.invalidPayload("rollText too large")
         }
 
+        let rollLines = payload.rollText.split(separator: "\n", omittingEmptySubsequences: false)
+        if rollLines.count > Self.maximumTapeRows {
+            throw AppStateExternalFileError.invalidPayload("too many tape rows")
+        }
+        if rollLines.contains(where: { $0.count > maxRollLineLength }) {
+            throw AppStateExternalFileError.invalidPayload("tape row too large")
+        }
+
         if payload.totalizerFIFO.count > maxFIFOItems {
             throw AppStateExternalFileError.invalidPayload("too many FIFO entries")
         }
 
         let fifo: [Decimal] = try payload.totalizerFIFO.map { raw in
-            guard let decimal = Decimal(string: raw) else {
+            guard raw.count <= 128, let decimal = Decimal(string: raw), !decimal.isNaN else {
                 throw AppStateExternalFileError.invalidPayload("invalid FIFO decimal value: \(raw)")
             }
             return decimal
@@ -432,7 +480,19 @@ public final class AppStateStore {
 
         let frame: NSRect?
         if let frameString = payload.windowFrame, !frameString.isEmpty {
-            frame = NSRectFromString(frameString)
+            let parsedFrame = NSRectFromString(frameString)
+            guard parsedFrame.origin.x.isFinite,
+                  parsedFrame.origin.y.isFinite,
+                  parsedFrame.size.width.isFinite,
+                  parsedFrame.size.height.isFinite,
+                  parsedFrame.size.width > 0,
+                  parsedFrame.size.width <= 100_000,
+                  parsedFrame.size.height > 0,
+                  parsedFrame.size.height <= 100_000
+            else {
+                throw AppStateExternalFileError.invalidPayload("invalid window frame")
+            }
+            frame = parsedFrame
         } else {
             frame = nil
         }
@@ -447,5 +507,13 @@ public final class AppStateStore {
             windowVisible: payload.windowVisible,
             totalizerFIFO: fifo
         )
+    }
+
+    private func cappedRollText(_ text: String) -> String {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        return lines
+            .suffix(Self.maximumTapeRows)
+            .map { String($0.prefix(maxRollLineLength)) }
+            .joined(separator: "\n")
     }
 }

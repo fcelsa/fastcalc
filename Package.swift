@@ -37,6 +37,7 @@ let package = Package(
             name: "FastCalcCoreTests",
             dependencies: [
                 "FastCalcCore",
+                "FastCalcUI",
                 .product(name: "Testing", package: "swift-testing"),
             ]
         ),
