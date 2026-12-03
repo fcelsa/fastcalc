@@ -22,6 +22,22 @@ RESOURCE_BUNDLE_SOURCE=""
 RESOURCE_BUNDLE_NAME=""
 RESOURCE_BUNDLE_DESTINATION=""
 
+localization_root_for_bundle() {
+  local bundle="$1"
+
+  if [[ -f "${bundle}/Contents/Resources/en.lproj/Localizable.strings" ]] ||
+     [[ -f "${bundle}/Contents/Resources/it.lproj/Localizable.strings" ]]
+  then
+    printf "%s\n" "${bundle}/Contents/Resources"
+  elif [[ -f "${bundle}/en.lproj/Localizable.strings" ]] ||
+       [[ -f "${bundle}/it.lproj/Localizable.strings" ]]
+  then
+    printf "%s\n" "${bundle}"
+  else
+    return 1
+  fi
+}
+
 # Locate SwiftPM's generated resource bundle by its localization layout.
 find_localization_bundle() {
   local build_release_dir="$1"
@@ -32,7 +48,7 @@ find_localization_bundle() {
       continue
     fi
 
-    if [[ -f "${candidate}/en.lproj/Localizable.strings" ]] || [[ -f "${candidate}/it.lproj/Localizable.strings" ]]; then
+    if localization_root_for_bundle "${candidate}" >/dev/null; then
       printf "%s\n" "${candidate}"
       return 0
     fi
@@ -45,10 +61,12 @@ find_localization_bundle() {
 copy_localizations_to_main_resources() {
   local source_bundle="$1"
   local destination_resources="$2"
+  local source_root=""
   local localization_dir=""
   local copied_any=0
 
-  for localization_dir in "${source_bundle}"/*.lproj; do
+  source_root="$(localization_root_for_bundle "${source_bundle}")"
+  for localization_dir in "${source_root}"/*.lproj; do
     if [[ ! -d "${localization_dir}" ]]; then
       continue
     fi
@@ -112,7 +130,11 @@ printf "\n==> Build release arm64\n"
 swift build -c release --arch arm64 --scratch-path "${BUILD_ARM_DIR}"
 
 printf "\n==> Build release x86_64\n"
-swift build -c release --arch x86_64 --scratch-path "${BUILD_X86_DIR}"
+# Current Command Line Tools ship arm64-only Swift compatibility archives. This
+# flag prevents the linker from requiring those archives for the x86_64 slice.
+swift build -c release --arch x86_64 \
+  --scratch-path "${BUILD_X86_DIR}" \
+  -Xswiftc -disable-autolinking-runtime-compatibility
 
 printf "\n==> Risoluzione bundle risorse SwiftPM\n"
 if RESOURCE_BUNDLE_SOURCE="$(find_localization_bundle "${BUILD_ARM_DIR}/release")"; then
@@ -177,7 +199,7 @@ cp -R "${RESOURCE_BUNDLE_SOURCE}" "${RESOURCE_BUNDLE_DESTINATION}"
 printf "\n==> Copia localizzazioni nel main bundle (.lproj)\n"
 copy_localizations_to_main_resources "${RESOURCE_BUNDLE_DESTINATION}" "${APP_DIR}/Contents/Resources"
 
-if [[ ! -f "${RESOURCE_BUNDLE_DESTINATION}/en.lproj/Localizable.strings" ]] && [[ ! -f "${RESOURCE_BUNDLE_DESTINATION}/it.lproj/Localizable.strings" ]]; then
+if ! localization_root_for_bundle "${RESOURCE_BUNDLE_DESTINATION}" >/dev/null; then
   printf "Errore: bundle risorse copiato ma privo di Localizable.strings localizzate.\n" >&2
   exit 1
 fi
