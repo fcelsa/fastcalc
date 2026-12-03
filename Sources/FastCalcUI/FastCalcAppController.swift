@@ -93,6 +93,8 @@ public final class FastCalcAppController: NSObject, NSApplicationDelegate {
 
     public func applicationWillTerminate(_ notification: Notification) {
         windowController?.persistState()
+        windowController?.shutDown()
+        settingsWindowController?.shutDown()
         hotKeyMonitor?.unregister()
         NotificationCenter.default.removeObserver(self, name: .fastCalcSettingsDidChange, object: nil)
     }

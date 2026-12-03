@@ -84,6 +84,15 @@ final class MultiFunctionPopoverController: NSObject, NSPopoverDelegate {
         popover.performClose(nil)
     }
 
+    func shutDown() {
+        removeLocalKeyMonitor()
+        onSelectAction = nil
+        onDismiss = nil
+        if popover.isShown {
+            popover.performClose(nil)
+        }
+    }
+
     func popoverDidClose(_ notification: Notification) {
         removeLocalKeyMonitor()
         onDismiss?()

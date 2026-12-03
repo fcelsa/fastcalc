@@ -50,6 +50,15 @@ final class FIFOMemoryPopoverController: NSObject, NSPopoverDelegate {
         popover.performClose(nil)
     }
 
+    func shutDown() {
+        removeLocalKeyMonitor()
+        onDismiss = nil
+        onKeyAction = nil
+        if popover.isShown {
+            popover.performClose(nil)
+        }
+    }
+
     func popoverDidClose(_ notification: Notification) {
         removeLocalKeyMonitor()
         onDismiss?()

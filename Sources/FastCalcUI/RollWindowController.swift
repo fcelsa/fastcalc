@@ -1570,6 +1570,13 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
         saveCurrentState(isVisible: window?.isVisible ?? false)
     }
 
+    public func shutDown() {
+        multiFunctionPopover.shutDown()
+        helpPopover.shutDown()
+        fifoMemoryPopover.shutDown()
+        speechSynthesizer.stopSpeaking(at: .immediate)
+    }
+
     public func loadPersistedVisibility() {
         let state = stateStore.load()
         let shouldShowAtLaunch: Bool

@@ -36,6 +36,13 @@ final class HelpPopoverController: NSObject, NSPopoverDelegate {
         popover.performClose(nil)
     }
 
+    func shutDown() {
+        removeLocalKeyMonitor()
+        if popover.isShown {
+            popover.performClose(nil)
+        }
+    }
+
     func popoverDidClose(_ notification: Notification) {
         removeLocalKeyMonitor()
     }

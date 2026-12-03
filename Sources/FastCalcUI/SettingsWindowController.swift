@@ -11,7 +11,7 @@ import FastCalcCore
 ///
 /// The controller keeps a draft for general settings that is committed on OK, while user-defined
 /// functions are autosaved to match the expected macOS inspector workflow.
-public final class SettingsWindowController: NSWindowController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
+public final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
     private static let functionRowPasteboardType = NSPasteboard.PasteboardType("fastcalc.userfunction.row")
 
     private enum Section: Int {
@@ -106,6 +106,7 @@ public final class SettingsWindowController: NSWindowController, NSTableViewData
 
         super.init(window: window)
 
+        window.delegate = self
         configureWindow()
         setupView()
         loadFromSettings()
@@ -128,6 +129,14 @@ public final class SettingsWindowController: NSWindowController, NSTableViewData
     public func setPreviewSourceValue(_ value: Decimal?) {
         previewSourceValue = value
         updatePreview()
+    }
+
+    public func shutDown() {
+        stopHotKeyCapture(cancelled: true)
+    }
+
+    public func windowWillClose(_ notification: Notification) {
+        shutDown()
     }
 
     // MARK: - Setup
