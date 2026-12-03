@@ -10,12 +10,31 @@ if [ "$#" -lt 1 ]; then
 fi
 
 TAG="$1"
+if [[ ! "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+  echo "Invalid release tag '${TAG}'. Expected vX.Y.Z, optionally with a pre-release suffix." >&2
+  exit 1
+fi
+
+APP_VERSION="${TAG#v}"
 
 PUBLISH_ONLY=0
-TAG_EXISTS_REMOTE=0
+
+if ! command -v swift >/dev/null 2>&1; then
+  echo "swift not found in PATH — cannot prepare a release." >&2
+  exit 1
+fi
+
+if [[ -n "$(git status --porcelain)" ]]; then
+  echo "Working tree is not clean. Commit or stash changes before releasing." >&2
+  exit 1
+fi
 
 if git rev-parse "${TAG}" >/dev/null 2>&1; then
   echo "Tag ${TAG} already exists locally."
+  if [[ "$(git rev-parse "${TAG}^{commit}")" != "$(git rev-parse HEAD)" ]]; then
+    echo "Existing tag ${TAG} does not point to HEAD — refusing to publish mismatched artifacts." >&2
+    exit 1
+  fi
   read -r -p "Proceed in publish-only mode (skip git tag/git push)? [y/N] " CONTINUE_PUBLISH_ONLY
   if [ "${CONTINUE_PUBLISH_ONLY}" != "y" ] && [ "${CONTINUE_PUBLISH_ONLY}" != "Y" ]; then
     echo "Aborting release."
@@ -24,65 +43,35 @@ if git rev-parse "${TAG}" >/dev/null 2>&1; then
   PUBLISH_ONLY=1
 fi
 
-if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
-  TAG_EXISTS_REMOTE=1
-fi
-
 # Preflight checks
 echo "Running preflight checks..."
 
 # 1) Run tests
-if command -v swift >/dev/null 2>&1; then
-  echo "Running tests (swift test)"
-  if ! swift test; then
-    echo "Tests failed — aborting release." >&2
-    exit 1
-  fi
-else
-  echo "swift not found in PATH — skipping tests (proceed with caution)"
-fi
-
-# 2) Ensure branch is in sync with origin
-BRANCH=$(git rev-parse --abbrev-ref HEAD)
-echo "Current branch: ${BRANCH}"
-git fetch origin --quiet
-LOCAL=$(git rev-parse HEAD)
-if git rev-parse "origin/${BRANCH}" >/dev/null 2>&1; then
-  REMOTE=$(git rev-parse "origin/${BRANCH}")
-  if [ "${LOCAL}" != "${REMOTE}" ]; then
-    echo "Local branch ${BRANCH} is not up-to-date with origin/${BRANCH}." >&2
-    echo "Please pull/rebase and push any pending commits before creating a release." >&2
-    exit 1
-  fi
-else
-  echo "No remote branch origin/${BRANCH} found — ensure the branch is pushed before releasing." >&2
+echo "Running tests (swift test)"
+if ! swift test; then
+  echo "Tests failed — aborting release." >&2
   exit 1
 fi
+
+# 2) Record the exact source revision used by the package.
+LOCAL=$(git rev-parse HEAD)
+BRANCH=$(git rev-parse --abbrev-ref HEAD)
+echo "Current branch: ${BRANCH} at ${LOCAL}"
 
 # 3) Confirm with user
 if [ "${PUBLISH_ONLY}" -eq 1 ]; then
   read -r -p "Proceed with build and remote publication for existing tag ${TAG}? [y/N] " CONFIRM
 else
-  read -r -p "Proceed to create and push tag ${TAG} on branch ${BRANCH}? [y/N] " CONFIRM
+  read -r -p "Proceed to build and create tag ${TAG} locally on branch ${BRANCH}? [y/N] " CONFIRM
 fi
 if [ "${CONFIRM}" != "y" ] && [ "${CONFIRM}" != "Y" ]; then
   echo "Aborting release." 
   exit 1
 fi
 
-if [ "${PUBLISH_ONLY}" -eq 0 ]; then
-  echo "Creating annotated tag ${TAG}"
-  git tag -a "${TAG}" -m "Release ${TAG}"
-  git push origin "${TAG}"
-else
-  echo "Skipping git tag and git push (publish-only mode)"
-fi
-
 echo "Building artifacts"
-swift build -c release --arch arm64
-swift build -c release --arch x86_64
-
-echo "Running packaging script"
+FASTCALC_VERSION="${APP_VERSION}" \
+FASTCALC_BUILD_NUMBER="$(git rev-list --count HEAD)" \
 ./buildapp.sh
 
 ZIP="dist/$(ls dist | grep -E '\.zip$' | tail -n1)"
@@ -105,21 +94,30 @@ Artifacts:
 - ${DMG}  SHA256: ${DMG_SHA}
 
 See dist/SHA256SUMS for the same checksums.
+
+Local signing is used for this build. Apple notarization is not included.
 EOF
 
+if [ "${PUBLISH_ONLY}" -eq 0 ]; then
+  echo "Creating annotated tag ${TAG}"
+  git tag -a "${TAG}" -m "Release ${TAG}"
+  echo "Tag ${TAG} created locally after successful packaging. Push it manually before publication."
+fi
+
 if command -v gh >/dev/null 2>&1; then
+  if ! git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+    echo "Remote tag ${TAG} is not available. Skipping GitHub publication; push it manually, then rerun in publish-only mode." >&2
+    rm -f "${NOTES_FILE}"
+    exit 0
+  fi
+
   if gh release view "${TAG}" >/dev/null 2>&1; then
     echo "GitHub release ${TAG} already exists — uploading/replacing assets"
     gh release upload "${TAG}" "${ZIP}" "${DMG}" "${ROOT_DIR}/dist/SHA256SUMS" --clobber
     gh release edit "${TAG}" --notes-file "${NOTES_FILE}"
   else
     echo "Creating GitHub release ${TAG} and uploading assets (with checksums)"
-    if [ "${PUBLISH_ONLY}" -eq 1 ] && [ "${TAG_EXISTS_REMOTE}" -eq 0 ]; then
-      echo "Remote tag ${TAG} not found — creating release tag from current commit ${LOCAL}"
-      gh release create "${TAG}" "${ZIP}" "${DMG}" "${ROOT_DIR}/dist/SHA256SUMS" --title "${TAG}" --notes-file "${NOTES_FILE}" --target "${LOCAL}"
-    else
-      gh release create "${TAG}" "${ZIP}" "${DMG}" "${ROOT_DIR}/dist/SHA256SUMS" --title "${TAG}" --notes-file "${NOTES_FILE}"
-    fi
+    gh release create "${TAG}" "${ZIP}" "${DMG}" "${ROOT_DIR}/dist/SHA256SUMS" --title "${TAG}" --notes-file "${NOTES_FILE}"
   fi
   rm -f "${NOTES_FILE}"
 else

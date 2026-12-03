@@ -17,12 +17,12 @@ PLIST_PATH="${APP_DIR}/Contents/Info.plist"
 ZIP_PATH="${DIST_DIR}/${ZIP_NAME}"
 ICON_SOURCE_PATH="${ROOT_DIR}/resources/${ICON_FILE_NAME}"
 ICON_BUNDLE_PATH="${APP_DIR}/Contents/Resources/${ICON_FILE_NAME}"
+SIGN_IDENTITY="${FASTCALC_CODESIGN_IDENTITY:--}"
 RESOURCE_BUNDLE_SOURCE=""
 RESOURCE_BUNDLE_NAME=""
 RESOURCE_BUNDLE_DESTINATION=""
 
-# Finds the SwiftPM-generated resource bundle that contains localizations.
-# We use .lproj presence as a strong signal and keep this independent from hardcoded bundle names.
+# Locate SwiftPM's generated resource bundle by its localization layout.
 find_localization_bundle() {
   local build_release_dir="$1"
   local candidate=""
@@ -41,8 +41,7 @@ find_localization_bundle() {
   return 1
 }
 
-# Mirrors language folders into the app main bundle Resources.
-# This keeps the packaged .app aligned with standard macOS layout (Resources/*.lproj).
+# Mirror SwiftPM localizations into the standard macOS bundle layout.
 copy_localizations_to_main_resources() {
   local source_bundle="$1"
   local destination_resources="$2"
@@ -63,6 +62,47 @@ copy_localizations_to_main_resources() {
     return 1
   fi
 }
+
+require_command() {
+  local command_name="$1"
+  if ! command -v "${command_name}" >/dev/null 2>&1; then
+    printf "Errore: comando richiesto non trovato: %s\n" "${command_name}" >&2
+    exit 1
+  fi
+}
+
+for command_name in swift lipo codesign ditto hdiutil plutil; do
+  require_command "${command_name}"
+done
+
+if [[ -n "${FASTCALC_VERSION:-}" ]]; then
+  APP_VERSION="${FASTCALC_VERSION}"
+elif VERSION_TAG="$(git -C "${ROOT_DIR}" describe --tags --exact-match --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD 2>/dev/null)"; then
+  APP_VERSION="${VERSION_TAG#v}"
+else
+  APP_VERSION="1.0.0"
+fi
+
+if [[ ! "${APP_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+  printf "Errore: versione non valida '%s'. Usa semantic versioning, es. 1.2.3.\n" "${APP_VERSION}" >&2
+  exit 1
+fi
+
+BUILD_NUMBER="${FASTCALC_BUILD_NUMBER:-}"
+if [[ -z "${BUILD_NUMBER}" ]]; then
+  if BUILD_NUMBER="$(git -C "${ROOT_DIR}" rev-list --count HEAD 2>/dev/null)"; then
+    :
+  else
+    BUILD_NUMBER="$(date +%Y%m%d%H%M%S)"
+  fi
+fi
+
+if [[ ! "${BUILD_NUMBER}" =~ ^[0-9]+$ ]]; then
+  printf "Errore: numero build non valido '%s'.\n" "${BUILD_NUMBER}" >&2
+  exit 1
+fi
+
+printf "\n==> Versione %s, build %s, firma %s\n" "${APP_VERSION}" "${BUILD_NUMBER}" "${SIGN_IDENTITY}"
 
 printf "\n==> Pulizia output precedenti\n"
 rm -rf "${DIST_DIR}" "${BUILD_ARM_DIR}" "${BUILD_X86_DIR}"
@@ -94,23 +134,6 @@ lipo -create \
   -output "${BINARY_PATH}"
 chmod +x "${BINARY_PATH}"
 
-printf "\n==> Calcolo versione e build\n"
-# Versione app: dal tag piu recente vX.Y.Z, fallback statico.
-if VERSION_TAG="$(git -C "${ROOT_DIR}" describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null)"; then
-  APP_VERSION="${VERSION_TAG#v}"
-else
-  APP_VERSION="1.0.0"
-fi
-
-# Build incrementale: conteggio commit, fallback timestamp se git non disponibile.
-if BUILD_NUMBER="$(git -C "${ROOT_DIR}" rev-list --count HEAD 2>/dev/null)"; then
-  :
-else
-  BUILD_NUMBER="$(date +%Y%m%d%H%M%S)"
-fi
-
-printf "Versione: %s\nBuild: %s\n" "${APP_VERSION}" "${BUILD_NUMBER}"
-
 # DMG name depends on APP_VERSION; define it after APP_VERSION is known
 DMG_NAME="${APP_NAME}-${APP_VERSION}-macOS-universal.dmg"
 DMG_PATH="${DIST_DIR}/${DMG_NAME}"
@@ -134,6 +157,7 @@ cat > "${PLIST_PATH}" <<EOF
 </dict>
 </plist>
 EOF
+plutil -lint "${PLIST_PATH}" >/dev/null
 
 printf "\n==> Copia icona app\n"
 if [[ ! -f "${ICON_SOURCE_PATH}" ]]; then
@@ -163,8 +187,9 @@ if [[ ! -f "${APP_DIR}/Contents/Resources/en.lproj/Localizable.strings" ]] && [[
   exit 1
 fi
 
-printf "\n==> Firma ad-hoc bundle\n"
-codesign --force --deep --sign - "${APP_DIR}"
+printf "\n==> Firma bundle\n"
+codesign --force --deep --sign "${SIGN_IDENTITY}" "${APP_DIR}"
+codesign --verify --deep --strict "${APP_DIR}"
 
 printf "\n==> Packaging zip\n"
 ditto -c -k --sequesterRsrc --keepParent "${APP_DIR}" "${ZIP_PATH}"
@@ -182,4 +207,4 @@ rm -rf "${STAGING_DIR}"
 printf "\n==> Verifica architetture binario\n"
 lipo -info "${BINARY_PATH}"
 
-printf "\nBuild completata.\n- App bundle: %s\n- Zip distribuzione: %s\n\n" "${APP_DIR}" "${ZIP_PATH}"
+printf "\nBuild completata.\n- App bundle: %s\n- Zip distribuzione: %s\n- DMG distribuzione: %s\n\n" "${APP_DIR}" "${ZIP_PATH}" "${DMG_PATH}"

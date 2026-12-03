@@ -61,7 +61,19 @@ The script:
 - Merges them into a universal binary
 - Creates `dist/FastCalc.app`
 - Produces `dist/FastCalc-macOS-universal.zip`
-- Applies ad-hoc signing to the app bundle
+- Applies the local signing identity `-` by default (or `FASTCALC_CODESIGN_IDENTITY` when configured)
+- Verifies the signature and the generated `Info.plist`
+
+Release version and build number can be supplied explicitly:
+
+```bash
+FASTCALC_VERSION=1.2.3 FASTCALC_BUILD_NUMBER=42 ./buildapp.sh
+```
+
+Without overrides, a checkout at an exact `vX.Y.Z` tag uses that version; otherwise the
+development bundle uses `1.0.0`. Local/ad-hoc signing is intentional for the current
+release process. Developer ID signing, hardened runtime, notarization, and stapling are
+deferred to a later publication phase.
 
 ## Keyboard Controls
 
@@ -184,22 +196,24 @@ Use:
 
 What `release.sh` does:
 
-1. Runs preflight checks (`swift test`, branch sync with `origin`).
-2. If tag does not exist locally:
+1. Runs local preflight checks with `swift test`.
+2. Requires a clean worktree and a valid `vX.Y.Z` tag.
+3. Builds and packages artifacts before creating the tag, so failed builds cannot leave
+   a new release tag.
+4. If the tag does not exist locally:
    - asks confirmation,
-   - creates annotated tag,
-   - pushes the tag to `origin`.
-3. If tag already exists locally:
+   - creates an annotated local tag only after packaging succeeds.
+5. If the tag already exists locally:
    - informs: `Tag vX.Y.Z already exists locally.`
    - asks if you want to continue in publish-only mode,
-   - skips `git tag` and `git push`.
-4. Builds release binaries (`arm64` and `x86_64`) and runs `buildapp.sh`.
-5. Produces artifacts in `dist/` (`.zip`, `.dmg`) and writes `dist/SHA256SUMS`.
-6. If `gh` is available:
+   - verifies that the tag points to `HEAD`.
+6. Produces artifacts in `dist/` (`.zip`, `.dmg`) and writes `dist/SHA256SUMS`.
+7. Does not push commits or tags. The maintainer manually pushes the tag.
+8. If `gh` is available and the tag is already on the remote:
    - creates or updates GitHub Release,
    - uploads/replaces assets (`--clobber`),
    - updates release notes with checksums.
-7. If `gh` is not available:
+9. If `gh` is not available:
    - keeps artifacts locally in `dist/`,
    - prints instructions for manual publication.
 
@@ -219,7 +233,9 @@ Manual asset-only update (optional):
 gh release upload vX.Y.Z dist/* --clobber
 ```
 
-Publishing requirements: working `git` remote, valid release tag version, and optionally `gh` authenticated with permissions to create/edit releases.
+Publishing requirements: a valid release tag, a clean worktree, SwiftPM build tools, and
+optionally `gh` authenticated with permissions to create/edit releases. Git remote
+synchronization is an explicit manual maintainer step.
 
 ## Note per utenti che scaricano binari non notarizzati
 
@@ -254,6 +270,22 @@ sudo spctl --add /percorso/alla/FastCalc.app
 - **Avvertenze**:
    - Non disabilitare permanentemente Gatekeeper (`spctl --master-disable`) su macchine di produzione o personali condivise.
    - Preferisci sempre scaricare artefatti da fonti fidate e verificare checksum/firming prima di concedere permessi.
+
+La release corrente usa firma locale/ad-hoc. La notarizzazione Apple non è inclusa e
+sarà aggiunta in una fase finale del ciclo di pubblicazione.
+
+## Privacy e dati locali
+
+FastCalc non richiede un account, non usa telemetria e non invia calcoli o note a servizi
+esterni. Lo stato dell'applicazione viene conservato localmente tramite `UserDefaults`;
+un file `.fcalc` contiene la striscia esportata, le note, la selezione, la FIFO e lo stato
+della finestra.
+
+I file esportati sono in chiaro e possono contenere dati personali inseriti dall'utente.
+Proteggili come qualsiasi altro documento di lavoro. L'operazione di export tenta di
+impostare permessi POSIX restrittivi (`0600`), ma i permessi effettivi dipendono dal file
+system. La cancellazione completa della cronologia dall'app elimina anche lo stato rapido
+locale corrente; non elimina copie precedentemente esportate.
 
 
 ## TODO List
