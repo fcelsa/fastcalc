@@ -86,6 +86,7 @@ echo "${DMG_SHA}  $(basename "${DMG}")" >> "${ROOT_DIR}/dist/SHA256SUMS"
 
 # Prepare release notes including checksums
 NOTES_FILE="$(mktemp)"
+trap 'rm -f "${NOTES_FILE}"' EXIT
 cat > "${NOTES_FILE}" <<EOF
 Release ${TAG}
 
@@ -105,10 +106,19 @@ if [ "${PUBLISH_ONLY}" -eq 0 ]; then
 fi
 
 if command -v gh >/dev/null 2>&1; then
-  if ! git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+  REMOTE_TAG_REFS="$(git ls-remote --tags origin "refs/tags/${TAG}" "refs/tags/${TAG}^{}")"
+  if [[ -z "${REMOTE_TAG_REFS}" ]]; then
     echo "Remote tag ${TAG} is not available. Skipping GitHub publication; push it manually, then rerun in publish-only mode." >&2
-    rm -f "${NOTES_FILE}"
     exit 0
+  fi
+
+  REMOTE_COMMIT="$(printf "%s\n" "${REMOTE_TAG_REFS}" | awk '$2 ~ /\^\{\}$/ { print $1; exit }')"
+  if [[ -z "${REMOTE_COMMIT}" ]]; then
+    REMOTE_COMMIT="$(printf "%s\n" "${REMOTE_TAG_REFS}" | awk 'NR == 1 { print $1; exit }')"
+  fi
+  if [[ "${REMOTE_COMMIT}" != "${LOCAL}" ]]; then
+    echo "Remote tag ${TAG} points to ${REMOTE_COMMIT}, but local artifacts were built from ${LOCAL}. Aborting publication." >&2
+    exit 1
   fi
 
   if gh release view "${TAG}" >/dev/null 2>&1; then
@@ -119,12 +129,11 @@ if command -v gh >/dev/null 2>&1; then
     echo "Creating GitHub release ${TAG} and uploading assets (with checksums)"
     gh release create "${TAG}" "${ZIP}" "${DMG}" "${ROOT_DIR}/dist/SHA256SUMS" --title "${TAG}" --notes-file "${NOTES_FILE}"
   fi
-  rm -f "${NOTES_FILE}"
 else
   echo "gh CLI not found — remote publication skipped, artifacts available in dist/:"
   echo "  ${ZIP}"
   echo "  ${DMG}"
-  echo "Checksums written to dist/SHA256SUMS:" 
+  echo "Checksums written to dist/SHA256SUMS:"
   cat "${ROOT_DIR}/dist/SHA256SUMS"
   echo "Install GitHub CLI and run: gh release create ${TAG} ${ZIP} ${DMG} dist/SHA256SUMS --title ${TAG} --notes-file <file-with-checksums>"
 fi
