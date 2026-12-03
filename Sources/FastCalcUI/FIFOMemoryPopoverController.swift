@@ -1,3 +1,7 @@
+//
+// Presents FIFO memory values and converts keyboard actions into calculation commands.
+//
+
 import AppKit
 
 enum FIFOMemoryPopoverKeyAction {

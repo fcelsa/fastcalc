@@ -1,3 +1,7 @@
+//
+// Displays selectable calculation actions and handles popover keyboard navigation.
+//
+
 import AppKit
 
 @MainActor

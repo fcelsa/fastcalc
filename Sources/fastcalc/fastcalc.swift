@@ -1,3 +1,7 @@
+//
+// Configures and starts the AppKit application process.
+//
+
 import AppKit
 import FastCalcUI
 

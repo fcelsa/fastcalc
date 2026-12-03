@@ -1,3 +1,7 @@
+//
+// Coordinates application startup, menus, global hotkeys, and auxiliary windows.
+//
+
 import AppKit
 import FastCalcCore
 
@@ -509,7 +513,7 @@ public final class FastCalcAppController: NSObject, NSApplicationDelegate {
         }
     }
 
-    // Esposto per la fase successiva di wiring tasti/engine.
+    // Exposed for double-delete reset wiring at the application boundary.
     public func resetEverythingFromDoubleDelete() {
         _ = engine.pressDelete()
         _ = engine.pressDelete()

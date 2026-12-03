@@ -1,3 +1,7 @@
+//
+// Manages formatting, behavior, hotkey, and user-function preferences.
+//
+
 import AppKit
 import Carbon.HIToolbox
 

@@ -1,3 +1,7 @@
+//
+// Shared calculator value types and public state snapshots.
+//
+
 import Foundation
 
 public enum CalculatorOperator: String, Codable, Sendable {

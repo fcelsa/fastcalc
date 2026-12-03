@@ -1,10 +1,14 @@
+//
+// Tests calculator arithmetic, accumulation, repetition, percent, power, and FIFO behavior.
+//
+
 import Foundation
 import Testing
 @testable import FastCalcCore
 
 @Suite("CalculatorEngine")
 struct CalculatorEngineTests {
-    // Accumulo e richiamo totale dopo sequenze di operazioni
+    // Accumulates operations and recalls the resulting total.
     @Test func automaticAccumulationAndTotalRecall() {
         let engine = CalculatorEngine()
 
@@ -31,7 +35,7 @@ struct CalculatorEngineTests {
         #expect(engine.snapshot().roll.count == 3)
     }
 
-    // Diversi tasti risultato producono lo stesso stato
+    // Equivalent result keys produce the same state.
     @Test func equivalentResultKeysProduceSameState() {
         let enterEngine = CalculatorEngine()
         _ = enterEngine.inputCharacter("7")
@@ -56,7 +60,7 @@ struct CalculatorEngineTests {
         #expect(totalEngine.snapshot().totalizer == Decimal(10))
     }
 
-    // Backspace modifica solo l'input corrente
+    // Backspace modifies only the current input.
     @Test func backspaceAffectsOnlyCurrentInput() {
         let engine = CalculatorEngine()
 
@@ -74,7 +78,7 @@ struct CalculatorEngineTests {
         #expect(engine.snapshot().roll.count == 1)
     }
 
-    // Singola cancellazione resetta l'input mantenendo la storia
+    // A single delete resets the current calculation while preserving history.
     @Test func singleDeleteResetsCurrentCalculationButKeepsHistory() {
         let engine = CalculatorEngine()
 
@@ -95,7 +99,7 @@ struct CalculatorEngineTests {
         #expect(engine.snapshot().totalizer == Decimal(0))
     }
 
-    // Doppia cancellazione pulisce tutto
+    // A double delete clears the full calculation state.
     @Test func doubleDeleteClearsEverything() {
         let engine = CalculatorEngine(deleteThreshold: 1.0)
 
@@ -112,7 +116,7 @@ struct CalculatorEngineTests {
         #expect(engine.snapshot().totalizer == Decimal(0))
     }
 
-    // Percent senza operatore divide per 100
+    // Percent without a pending operator divides by one hundred.
     @Test func percentWithoutPendingOperatorDividesByHundred() {
         let engine = CalculatorEngine()
 
@@ -124,7 +128,7 @@ struct CalculatorEngineTests {
         #expect(engine.snapshot().currentInput == "0.2")
     }
 
-    // Percent con operatore usa il registro come base
+    // Percent with a pending operator uses the register as its base.
     @Test func percentWithPendingOperatorUsesRegisterAsBase() {
         let engine = CalculatorEngine()
 
@@ -141,7 +145,7 @@ struct CalculatorEngineTests {
         #expect(result.value == Decimal(22))
     }
 
-    // Con moltiplicazione + percento, il risultato deve restituire il valore percentuale puro
+    // Multiplication followed by percent returns the standalone percentage value.
     @Test func multiplyPercentThenResultReturnsStandalonePercentage() {
         let engine = CalculatorEngine()
 
@@ -157,7 +161,7 @@ struct CalculatorEngineTests {
         #expect(result.value == Decimal(string: "6.25"))
     }
 
-    // Dopo il risultato percentuale standalone, + e - devono continuare dal valore percentuale
+    // Addition can continue from a standalone percentage result.
     @Test func standalonePercentageCanBeUsedForSubsequentAddition() {
         let engine = CalculatorEngine()
 
@@ -177,7 +181,7 @@ struct CalculatorEngineTests {
         #expect(result.value == Decimal(string: "7.25"))
     }
 
-    // Con divisione + percento, il risultato deve dividere per la percentuale convertita
+    // Division followed by percent divides by the converted percentage.
     @Test func dividePercentThenResultDividesByConvertedPercentage() {
         let engine = CalculatorEngine()
 
@@ -193,7 +197,7 @@ struct CalculatorEngineTests {
         #expect(result.value == Decimal(string: "100"))
     }
 
-    // Dopo divisione con percento, + e - devono continuare dal risultato calcolato
+    // Addition can continue from a division-percentage result.
     @Test func divisionPercentResultCanBeUsedForSubsequentAddition() {
         let engine = CalculatorEngine()
 
@@ -213,7 +217,7 @@ struct CalculatorEngineTests {
         #expect(result.value == Decimal(string: "105"))
     }
 
-    // Richiamo totale avvia nuova operazione e resetta l'accumulatore
+    // Recalling the total starts a new calculation and resets the accumulator.
     @Test func recalledTotalCanStartNewOperationAndResetsAccumulator() {
         let engine = CalculatorEngine()
 
@@ -236,7 +240,7 @@ struct CalculatorEngineTests {
         #expect(engine.snapshot().totalizer == Decimal(25))
     }
 
-    // Risultato ripetuto senza operatore viene ignorato
+    // A repeated result without an operator is ignored.
     @Test func repeatedResultWithoutOperatorIsIgnored() {
         let engine = CalculatorEngine()
 
@@ -249,7 +253,7 @@ struct CalculatorEngineTests {
         #expect(engine.snapshot().roll.count == 1)
     }
 
-    // Dopo una moltiplicazione, nuovo primo operando + '=' deve riusare il moltiplicatore precedente
+    // A new left operand reuses the previous multiplication operand.
     @Test func repeatedMultiplicationUsesPreviousRightOperand() {
         let engine = CalculatorEngine()
 
@@ -273,7 +277,7 @@ struct CalculatorEngineTests {
         #expect(repeated.repeatedOperation?.rhsExpression == "25.4")
     }
 
-    // Dopo una divisione, nuovo primo operando + '=' deve riusare il divisore precedente
+    // A new left operand reuses the previous division operand.
     @Test func repeatedDivisionUsesPreviousRightOperand() {
         let engine = CalculatorEngine()
 
@@ -294,7 +298,7 @@ struct CalculatorEngineTests {
         #expect(repeated.value == Decimal(8))
     }
 
-    // La ripetizione non deve attivarsi per operazioni diverse da * e /
+    // Repetition is limited to multiplication and division.
     @Test func repeatedResultAfterAdditionDoesNotReusePreviousOperation() {
         let engine = CalculatorEngine()
 
@@ -313,7 +317,7 @@ struct CalculatorEngineTests {
         #expect(next.value == Decimal(7))
     }
 
-    // La rappresentazione della ripetizione deve mantenere il secondo operando in forma esplicita
+    // The repeated-operation display preserves the explicit right operand.
     @Test func repeatedOperationRollExpressionKeepsFullTypedRightOperand() {
         let engine = CalculatorEngine()
 
@@ -334,7 +338,7 @@ struct CalculatorEngineTests {
         #expect(snapshot.roll[1].expression == "7 * 25.40 [equals]")
     }
 
-    // Risultato all'avvio è ignorato
+    // A result at startup is ignored.
     @Test func resultAtStartupIsIgnored() {
         let engine = CalculatorEngine()
 
@@ -344,7 +348,7 @@ struct CalculatorEngineTests {
         #expect(engine.snapshot().totalizer == Decimal(0))
     }
 
-    // Regressione: catena divisione->moltiplicazione non deve perdere la parte frazionaria nel valore interno
+    // Chained division and multiplication preserve the internal fractional value.
     @Test func chainedDivisionThenMultiplicationKeepsFractionalInternalValue() {
         let engine = CalculatorEngine()
 
@@ -369,7 +373,7 @@ struct CalculatorEngineTests {
         #expect(second.value < Decimal(11))
     }
 
-    // Il formato roll deve restare coerente con il limite massimo di 8 decimali
+    // Roll output remains limited to eight fractional digits.
     @Test func divisionResultUsesEightFractionDigitsInRollOutput() {
         let engine = CalculatorEngine()
 
@@ -385,7 +389,7 @@ struct CalculatorEngineTests {
         #expect(snapshot.roll[0].output == "0.73333333")
     }
 
-    // Con operatore pendente e nessun nuovo input, invio deve confermare il parziale corrente
+    // Result without a right operand confirms the current addition partial.
     @Test func pendingAdditionWithoutRightOperandKeepsCurrentPartial() {
         let engine = CalculatorEngine()
 
@@ -403,7 +407,7 @@ struct CalculatorEngineTests {
         #expect(result.value == Decimal(200))
     }
 
-    // Delta percentuale: variazione tra P1 e P2
+    // Delta percent computes the relative change between two values.
     @Test func deltaPercentComputesRelativeChange() {
         let engine = CalculatorEngine()
 
@@ -419,7 +423,7 @@ struct CalculatorEngineTests {
         #expect(result.value < Decimal(string: "-10.52")!)
     }
 
-    // Delta percentuale può essere usato come base per operazioni successive
+    // Delta-percent results can be used as the base for later operations.
     @Test func deltaPercentResultCanBeUsedForSubsequentAddition() {
         let engine = CalculatorEngine()
 
@@ -439,7 +443,7 @@ struct CalculatorEngineTests {
         #expect(result.value == Decimal(15))
     }
 
-    // Potenza con esponente intero negativo: 2^-3 = 0.125
+    // Power accepts negative integer exponents.
     @Test func powerWithNegativeIntegerExponentIsComputed() {
         let engine = CalculatorEngine()
 
@@ -453,7 +457,7 @@ struct CalculatorEngineTests {
         #expect(result.value == Decimal(string: "0.125"))
     }
 
-    // Potenza con esponente non intero è invalida: il valore resta invariato
+    // Non-integer power exponents leave the base unchanged.
     @Test func powerWithNonIntegerExponentKeepsBaseValue() {
         let engine = CalculatorEngine()
 
@@ -468,7 +472,7 @@ struct CalculatorEngineTests {
         #expect(result.value == Decimal(9))
     }
 
-    // Radice quadrata è un operatore unario: usa il primo operando senza richiederne un secondo
+    // Square root is unary and does not require a second operand.
     @Test func squareRootUnaryOperatorComputesOnResult() {
         let engine = CalculatorEngine()
 
@@ -481,7 +485,7 @@ struct CalculatorEngineTests {
         #expect(result.value == Decimal(9))
     }
 
-    // Con radice pendente, eventuale input destro viene ignorato (operatore unario)
+    // A right operand is ignored for a pending square-root operation.
     @Test func squareRootIgnoresRightOperandInput() {
         let engine = CalculatorEngine()
 
@@ -495,7 +499,7 @@ struct CalculatorEngineTests {
         #expect(result.value == Decimal(9))
     }
 
-    // Con sottrazione pendente e nessun nuovo input, invio deve confermare il parziale corrente
+    // Result without a right operand confirms the current subtraction partial.
     @Test func pendingSubtractionWithoutRightOperandKeepsCurrentPartial() {
         let engine = CalculatorEngine()
 
@@ -512,7 +516,7 @@ struct CalculatorEngineTests {
         #expect(result.value == Decimal(75))
     }
 
-    // Con moltiplicazione pendente e nessun nuovo input, invio deve confermare il parziale corrente
+    // Result without a right operand confirms the current multiplication partial.
     @Test func pendingMultiplicationWithoutRightOperandKeepsCurrentPartial() {
         let engine = CalculatorEngine()
 
@@ -528,7 +532,7 @@ struct CalculatorEngineTests {
         #expect(result.value == Decimal(200))
     }
 
-    // Dopo un operatore pendente, '-' deve avviare il cambio segno del secondo operando
+    // Minus after a pending operator starts a signed right operand.
     @Test func minusAfterPendingOperatorCreatesSignedRightOperand() {
         let engine = CalculatorEngine()
 
@@ -549,7 +553,7 @@ struct CalculatorEngineTests {
         #expect(result.value == Decimal(-100))
     }
 
-    // Doppio '-' in attesa del secondo operando deve fare toggle del segno
+    // Repeated minus toggles the pending right operand sign.
     @Test func repeatedMinusAfterPendingOperatorTogglesSign() {
         let engine = CalculatorEngine()
 
@@ -571,7 +575,7 @@ struct CalculatorEngineTests {
         #expect(result.value == Decimal(100))
     }
 
-    // Con divisione pendente e nessun nuovo input, invio deve confermare il parziale corrente
+    // Result without a right operand confirms the current division partial.
     @Test func pendingDivisionWithoutRightOperandKeepsCurrentPartial() {
         let engine = CalculatorEngine()
 
@@ -587,7 +591,7 @@ struct CalculatorEngineTests {
         #expect(result.value == Decimal(50))
     }
 
-    // M deve accodare GT (se non zero), azzerare GT e preservare il segno
+    // Memory enqueue moves a nonzero grand total and preserves its sign.
     @Test func enqueueTotalizerMovesSignedValueToFIFOAndResetsGT() {
         let engine = CalculatorEngine()
 
@@ -621,7 +625,7 @@ struct CalculatorEngineTests {
         #expect(engine.snapshot().totalizerFIFO == [Decimal(75), Decimal(-100)])
     }
 
-    // M su GT zero/non presente non deve produrre effetti
+    // Enqueueing a zero grand total has no effect.
     @Test func enqueueTotalizerWithZeroDoesNothing() {
         let engine = CalculatorEngine()
 
@@ -638,7 +642,7 @@ struct CalculatorEngineTests {
         #expect(engine.snapshot().totalizerFIFO == [Decimal(9)])
     }
 
-    // Accodare un valore arbitrario in FIFO non deve alterare GT o stato della catena di calcolo
+    // Enqueueing an arbitrary value leaves the calculation chain unchanged.
     @Test func enqueueArbitraryValueInFIFODoesNotAffectCurrentCalculationState() {
         let engine = CalculatorEngine()
 
@@ -660,7 +664,7 @@ struct CalculatorEngineTests {
         #expect(result.value == Decimal(7))
     }
 
-    // R deve richiamare valori in ordine FIFO e rimuoverli dalla coda
+    // FIFO recall returns values in order and removes them from the queue.
     @Test func recallFromFIFOUsesQueueOrderAndConsumesValues() {
         let engine = CalculatorEngine()
 

@@ -1,3 +1,7 @@
+//
+// Provides screen-aware initial and repositioned window frames.
+//
+
 import AppKit
 
 public enum WindowPlacement {

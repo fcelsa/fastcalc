@@ -1,3 +1,7 @@
+//
+// Centralizes light and dark appearance colors for popovers.
+//
+
 import AppKit
 
 enum PopoverThemeKind {

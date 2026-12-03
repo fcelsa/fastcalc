@@ -1,3 +1,7 @@
+//
+// Displays FastCalc identity, description, version, and build information.
+//
+
 import AppKit
 
 @MainActor

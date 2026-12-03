@@ -1,3 +1,7 @@
+//
+// Defines persisted user settings and provides their UserDefaults-backed store.
+//
+
 import Carbon.HIToolbox
 import Foundation
 

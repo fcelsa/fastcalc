@@ -1,3 +1,7 @@
+//
+// Persists calculator state locally and validates external state files.
+//
+
 import AppKit
 import FastCalcCore
 

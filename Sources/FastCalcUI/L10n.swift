@@ -1,3 +1,7 @@
+//
+// Provides centralized localized strings and English fallbacks for the UI.
+//
+
 import Foundation
 
 enum L10n {

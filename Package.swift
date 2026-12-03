@@ -15,7 +15,7 @@ let package = Package(
         .executable(name: "fastcalc", targets: ["fastcalc"])
     ],
     dependencies: [
-        // Necessario con CLT: il modulo Testing non è importabile senza questo pacchetto
+        // Required with Command Line Tools, where the Testing module is otherwise unavailable.
         .package(url: "https://github.com/apple/swift-testing.git", from: "0.12.0"),
     ],
     targets: [

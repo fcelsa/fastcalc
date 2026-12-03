@@ -1,3 +1,7 @@
+//
+// Builds and maintains the status-item and Dock context menus.
+//
+
 import AppKit
 
 @MainActor

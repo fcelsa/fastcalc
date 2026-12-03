@@ -1,3 +1,7 @@
+//
+// Tracks delete presses to distinguish single reset from double-press clear.
+//
+
 import Foundation
 
 public struct DeletePressTracker: Sendable {

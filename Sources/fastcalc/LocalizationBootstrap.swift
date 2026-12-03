@@ -1,3 +1,7 @@
+//
+// Resolves the effective localization from Foundation bundle preferences.
+//
+
 import Foundation
 
 struct LocalizationConfiguration {

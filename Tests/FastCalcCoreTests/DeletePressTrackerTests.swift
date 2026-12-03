@@ -1,10 +1,14 @@
+//
+// Tests delete-press timing and double-press recognition.
+//
+
 import Foundation
 import Testing
 @testable import FastCalcCore
 
 @Suite("DeletePressTracker")
 struct DeletePressTrackerTests {
-    // Due pressioni entro la soglia → doppia pressione
+    // Two presses within the threshold are treated as a double press.
     @Test func doublePressWithinThreshold() {
         var tracker = DeletePressTracker(threshold: 0.7)
         let first = tracker.registerPress(at: Date(timeIntervalSince1970: 100))
@@ -14,7 +18,7 @@ struct DeletePressTrackerTests {
         #expect(second == true)
     }
 
-    // Pressioni fuori dalla soglia non contano come doppie
+    // Presses outside the threshold are not treated as a double press.
     @Test func pressOutsideThresholdIsNotDouble() {
         var tracker = DeletePressTracker(threshold: 0.7)
         _ = tracker.registerPress(at: Date(timeIntervalSince1970: 100))

@@ -1,3 +1,7 @@
+//
+// Defines the power, root, and user-function popover action sets.
+//
+
 import Foundation
 
 enum MultiFunctionTrigger: String {

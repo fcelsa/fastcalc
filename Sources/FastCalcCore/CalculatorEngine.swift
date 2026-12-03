@@ -1,3 +1,7 @@
+//
+// Core calculator state machine for arithmetic, totals, repeats, and FIFO memory.
+//
+
 import Foundation
 
 public final class CalculatorEngine: @unchecked Sendable {

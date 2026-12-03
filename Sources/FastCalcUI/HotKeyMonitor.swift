@@ -1,3 +1,7 @@
+//
+// Registers and unregisters the configurable Carbon global hotkey.
+//
+
 import Carbon.HIToolbox
 import Foundation
 

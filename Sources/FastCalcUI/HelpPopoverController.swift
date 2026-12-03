@@ -1,3 +1,7 @@
+//
+// Displays keyboard help in a transient themed popover.
+//
+
 import AppKit
 
 @MainActor
