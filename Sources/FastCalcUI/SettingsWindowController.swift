@@ -66,6 +66,7 @@ public final class SettingsWindowController: NSWindowController, NSWindowDelegat
     private let allSpacesCheckbox = NSButton(checkboxWithTitle: L10n.Settings.allSpaces, target: nil, action: nil)
     private let defaultScreenPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     private let defaultScreenHintLabel = NSTextField(labelWithString: "")
+    private let defaultCornerPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     private let floatingWindowCheckbox = NSButton(checkboxWithTitle: L10n.Settings.showTitleBar, target: nil, action: nil)
     private let alwaysOnTopCheckbox = NSButton(checkboxWithTitle: L10n.Settings.alwaysOnTop, target: nil, action: nil)
     private let startupModePopup = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -119,8 +120,17 @@ public final class SettingsWindowController: NSWindowController, NSWindowDelegat
 
     /// Presents the window with the latest settings from persistent storage.
     public func present() {
+        present(on: WindowPlacement.screenContainingMouse() ?? window?.screen ?? NSScreen.main)
+    }
+
+    public func present(on screen: NSScreen?) {
         loadFromSettings()
-        window?.center()
+        window?.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        if let screen, let window {
+            window.setFrame(WindowPlacement.centeredFrame(on: screen, size: window.frame.size), display: true)
+        } else {
+            window?.center()
+        }
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -382,6 +392,11 @@ public final class SettingsWindowController: NSWindowController, NSWindowDelegat
         defaultScreenPopup.target = self
         defaultScreenPopup.action = #selector(windowBehaviorChanged)
 
+        configurePopup(defaultCornerPopup, minimumWidth: 150)
+        defaultCornerPopup.addItems(withTitles: [L10n.Settings.cornerBottomLeft, L10n.Settings.cornerBottomRight])
+        defaultCornerPopup.target = self
+        defaultCornerPopup.action = #selector(windowBehaviorChanged)
+
         defaultScreenHintLabel.font = .systemFont(ofSize: 11)
         defaultScreenHintLabel.textColor = .secondaryLabelColor
 
@@ -550,9 +565,10 @@ public final class SettingsWindowController: NSWindowController, NSWindowDelegat
     private func buildStartupAndScreenRow() -> NSView {
         let startupLabel = makeInlineLabel(L10n.Settings.startupModeLabel)
         let screenLabel = makeInlineLabel(L10n.Settings.defaultScreenLabel)
+        let cornerLabel = makeInlineLabel(L10n.Settings.defaultCornerLabel)
         let filler = NSView()
         filler.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        return buildHorizontalRow([startupLabel, startupModePopup, screenLabel, defaultScreenPopup, filler], spacing: Metrics.inlineControlSpacing)
+        return buildHorizontalRow([startupLabel, startupModePopup, screenLabel, defaultScreenPopup, cornerLabel, defaultCornerPopup, filler], spacing: Metrics.inlineControlSpacing)
     }
 
     private func buildOpacityControlsRow() -> NSView {
@@ -678,6 +694,13 @@ public final class SettingsWindowController: NSWindowController, NSWindowDelegat
             startupModePopup.selectItem(at: 2)
         }
 
+        switch draftSettings.defaultWindowCorner {
+        case .bottomLeft:
+            defaultCornerPopup.selectItem(at: 0)
+        case .bottomRight:
+            defaultCornerPopup.selectItem(at: 1)
+        }
+
         hotKeyValueLabel.stringValue = draftSettings.globalHotKey.displayName
         if !isCapturingHotKey {
             hotKeyHintLabel.stringValue = L10n.Settings.hotKeyHintAvoidReserved
@@ -725,6 +748,8 @@ public final class SettingsWindowController: NSWindowController, NSWindowDelegat
         default:
             draftSettings.startupMode = .default
         }
+
+        draftSettings.defaultWindowCorner = defaultCornerPopup.indexOfSelectedItem == 0 ? .bottomLeft : .bottomRight
 
         draftSettings.activeWindowOpacity = activeOpacitySlider.doubleValue / 100
         draftSettings.inactiveWindowOpacity = inactiveOpacitySlider.doubleValue / 100

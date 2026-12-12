@@ -34,6 +34,11 @@ public enum WindowStartupMode: String, Sendable {
     case visible
 }
 
+public enum DefaultWindowCorner: String, Sendable {
+    case bottomLeft
+    case bottomRight
+}
+
 public struct UserDefinedFunction: Equatable, Codable, Sendable {
     public var id: String
     public var label: String
@@ -215,6 +220,7 @@ public struct FastCalcFormatSettings: Equatable, Sendable {
     public var roundingMode: DecimalRoundingMode
     public var showOnAllSpaces: Bool
     public var preferredScreenIndex: Int?
+    public var defaultWindowCorner: DefaultWindowCorner
     public var floatingWindowEnabled: Bool
     public var alwaysOnTop: Bool
     public var startupMode: WindowStartupMode
@@ -231,6 +237,7 @@ public struct FastCalcFormatSettings: Equatable, Sendable {
         roundingMode: DecimalRoundingMode = .nearest,
         showOnAllSpaces: Bool = false,
         preferredScreenIndex: Int? = nil,
+        defaultWindowCorner: DefaultWindowCorner = .bottomRight,
         floatingWindowEnabled: Bool = false,
         alwaysOnTop: Bool = true,
         startupMode: WindowStartupMode = .hidden,
@@ -250,6 +257,7 @@ public struct FastCalcFormatSettings: Equatable, Sendable {
         } else {
             self.preferredScreenIndex = nil
         }
+        self.defaultWindowCorner = defaultWindowCorner
         self.floatingWindowEnabled = floatingWindowEnabled
         self.alwaysOnTop = alwaysOnTop
         self.startupMode = startupMode
@@ -274,6 +282,7 @@ public final class AppSettingsStore: @unchecked Sendable {
         roundingMode: .nearest,
         showOnAllSpaces: false,
         preferredScreenIndex: nil,
+        defaultWindowCorner: .bottomRight,
         floatingWindowEnabled: false,
         alwaysOnTop: true,
         startupMode: .hidden,
@@ -320,6 +329,8 @@ public final class AppSettingsStore: @unchecked Sendable {
         } else {
             preferredScreenIndex = nil
         }
+        let cornerRaw = defaults.string(forKey: "\(prefix).defaultWindowCorner")
+        let defaultWindowCorner = DefaultWindowCorner(rawValue: cornerRaw ?? "") ?? .bottomRight
 
         let loadedHotKey: GlobalHotKey
         if let hotKeyCodeRaw {
@@ -348,6 +359,7 @@ public final class AppSettingsStore: @unchecked Sendable {
             roundingMode: DecimalRoundingMode(rawValue: roundingRaw) ?? .nearest,
             showOnAllSpaces: showOnAllSpaces,
             preferredScreenIndex: preferredScreenIndex,
+            defaultWindowCorner: defaultWindowCorner,
             floatingWindowEnabled: floatingWindowEnabled,
             alwaysOnTop: alwaysOnTop,
             startupMode: WindowStartupMode(rawValue: startupModeRaw) ?? .default,
@@ -375,6 +387,7 @@ public final class AppSettingsStore: @unchecked Sendable {
         defaults.set(max(0, min(8, settings.fixedDecimalPlaces)), forKey: "\(prefix).fixedPlaces")
         defaults.set(settings.roundingMode.rawValue, forKey: "\(prefix).roundingMode")
         defaults.set(settings.showOnAllSpaces, forKey: "\(prefix).showOnAllSpaces")
+        defaults.set(settings.defaultWindowCorner.rawValue, forKey: "\(prefix).defaultWindowCorner")
         defaults.set(settings.floatingWindowEnabled, forKey: "\(prefix).floatingWindowEnabled")
         defaults.set(settings.alwaysOnTop, forKey: "\(prefix).alwaysOnTop")
         defaults.set(settings.startupMode.rawValue, forKey: "\(prefix).startupMode")

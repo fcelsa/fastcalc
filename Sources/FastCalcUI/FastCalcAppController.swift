@@ -16,6 +16,8 @@ public final class FastCalcAppController: NSObject, NSApplicationDelegate {
     private var menuBarController: MenuBarController?
     private var hotKeyMonitor: HotKeyMonitor?
     private var lastFocusedAppPID: pid_t?
+    private var screenReconcileWorkItem: DispatchWorkItem?
+    private var isWaitingForWakeLayout = false
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         applyActivationPolicyFromSettings()
@@ -25,6 +27,24 @@ public final class FastCalcAppController: NSObject, NSApplicationDelegate {
             self,
             selector: #selector(settingsDidChange),
             name: .fastCalcSettingsDidChange,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(screenLayoutDidChange),
+            name: NSApplication.didChangeScreenParametersNotification,
+            object: nil
+        )
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(systemDidWake),
+            name: NSWorkspace.didWakeNotification,
+            object: nil
+        )
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(screensDidWake),
+            name: NSWorkspace.screensDidWakeNotification,
             object: nil
         )
 
@@ -92,11 +112,14 @@ public final class FastCalcAppController: NSObject, NSApplicationDelegate {
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
+        screenReconcileWorkItem?.cancel()
         windowController?.persistState()
         windowController?.shutDown()
         settingsWindowController?.shutDown()
         hotKeyMonitor?.unregister()
         NotificationCenter.default.removeObserver(self, name: .fastCalcSettingsDidChange, object: nil)
+        NotificationCenter.default.removeObserver(self, name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
     }
 
     @objc
@@ -108,6 +131,35 @@ public final class FastCalcAppController: NSObject, NSApplicationDelegate {
             _ = registerConfiguredHotKey(using: hotKeyMonitor)
         }
         installMainMenu()
+    }
+
+    @objc
+    private func screenLayoutDidChange(_ notification: Notification) {
+        scheduleScreenReconciliation(delay: isWaitingForWakeLayout ? 2.0 : 0.35)
+    }
+
+    @objc
+    private func systemDidWake(_ notification: Notification) {
+        isWaitingForWakeLayout = true
+        scheduleScreenReconciliation(delay: 2.0)
+    }
+
+    @objc
+    private func screensDidWake(_ notification: Notification) {
+        isWaitingForWakeLayout = true
+        scheduleScreenReconciliation(delay: 2.0)
+    }
+
+    private func scheduleScreenReconciliation(delay: TimeInterval) {
+        screenReconcileWorkItem?.cancel()
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.isWaitingForWakeLayout = false
+            self.screenReconcileWorkItem = nil
+            self.windowController?.reconcileScreenPlacementAfterLayoutChange()
+        }
+        screenReconcileWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
     }
 
     public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -220,14 +272,21 @@ public final class FastCalcAppController: NSObject, NSApplicationDelegate {
             settingsWindowController = SettingsWindowController(settingsStore: settingsStore)
         }
         settingsWindowController?.setPreviewSourceValue(windowController?.currentPreviewValue())
-        settingsWindowController?.present()
+        settingsWindowController?.present(on: screenForCurrentInvocation())
     }
 
     private func openAbout() {
         if aboutWindowController == nil {
             aboutWindowController = AboutWindowController()
         }
-        aboutWindowController?.present()
+        aboutWindowController?.present(on: screenForCurrentInvocation())
+    }
+
+    private func screenForCurrentInvocation() -> NSScreen? {
+        WindowPlacement.screenContainingMouse()
+            ?? windowController?.window?.screen
+            ?? NSScreen.main
+            ?? NSScreen.screens.first
     }
 
     private func printTape() {

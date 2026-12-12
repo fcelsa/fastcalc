@@ -8,6 +8,19 @@ import Testing
 
 @Suite("AppStateStore")
 struct AppStateStoreTests {
+    @Test func persistsDefaultWindowCorner() {
+        let suiteName = "FastCalcTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = AppSettingsStore(defaults: defaults)
+        var settings = store.loadFormattingSettings()
+        settings.defaultWindowCorner = .bottomLeft
+        store.saveFormattingSettings(settings)
+
+        #expect(store.loadFormattingSettings().defaultWindowCorner == .bottomLeft)
+    }
+
     @Test func exportsAndImportsTapeAtMaximumRowCount() throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

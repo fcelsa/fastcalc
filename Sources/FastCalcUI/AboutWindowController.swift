@@ -33,7 +33,17 @@ public final class AboutWindowController: NSWindowController {
     }
 
     public func present() {
+        present(on: WindowPlacement.screenContainingMouse() ?? window?.screen ?? NSScreen.main)
+    }
+
+    public func present(on screen: NSScreen?) {
         refreshContent()
+        window?.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        if let screen, let window {
+            window.setFrame(WindowPlacement.centeredFrame(on: screen, size: window.frame.size), display: true)
+        } else {
+            window?.center()
+        }
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)

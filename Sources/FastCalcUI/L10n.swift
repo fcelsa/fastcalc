@@ -156,6 +156,7 @@ enum L10n {
         static var viewLabel: String { text("settings.label.view", "View", "Form label") }
         static var startupModeLabel: String { text("settings.label.startupMode", "Startup mode", "Inline label") }
         static var defaultScreenLabel: String { text("settings.label.defaultScreen", "Default screen", "Inline label") }
+        static var defaultCornerLabel: String { text("settings.label.defaultCorner", "Default corner", "Inline label") }
         static var hotKeyLabel: String { text("settings.label.hotKey", "Global hotkey", "Form label") }
         static var exampleLabel: String { text("settings.label.example", "Example", "Inline label") }
         static var functionNameLabel: String { text("settings.label.functionName", "Name", "Functions form label") }
@@ -171,6 +172,8 @@ enum L10n {
         static var startupDefault: String { text("settings.popup.startup.default", "Default", "Startup popup option") }
         static var startupHidden: String { text("settings.popup.startup.hidden", "Hidden", "Startup popup option") }
         static var startupVisible: String { text("settings.popup.startup.visible", "Visible", "Startup popup option") }
+        static var cornerBottomLeft: String { text("settings.popup.corner.bottomLeft", "Bottom left", "Default window corner option") }
+        static var cornerBottomRight: String { text("settings.popup.corner.bottomRight", "Bottom right", "Default window corner option") }
 
         static var functionNamePlaceholder: String { text("settings.placeholder.functionName", "Function name", "Function field placeholder") }
         static var functionNotePlaceholder: String { text("settings.placeholder.functionNote", "Short note (max 12)", "Function field placeholder") }

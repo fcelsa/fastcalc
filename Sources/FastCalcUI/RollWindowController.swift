@@ -458,7 +458,8 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
         let initialScreen = RollWindowController.resolvePreferredScreen(from: activeSettings)
             ?? NSScreen.main
             ?? NSScreen.screens.first
-        let frame = initialScreen.map { WindowPlacement.bottomRightFrame(on: $0, size: contentSize) }
+        let defaultWindowCorner = activeSettings.defaultWindowCorner
+        let frame = initialScreen.map { WindowPlacement.bottomFrame(on: $0, corner: defaultWindowCorner, size: contentSize) }
             ?? NSRect(origin: .zero, size: contentSize)
 
         let styleMask: NSWindow.StyleMask = activeSettings.floatingWindowEnabled ? [.titled] : [.borderless]
@@ -531,11 +532,11 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
         return NSScreen.main ?? screens.first
     }
 
-    private static func frameOnScreenBottomRight(screen: NSScreen, currentSize: NSSize) -> NSRect {
+    private func frameOnScreenBottomCorner(screen: NSScreen, currentSize: NSSize) -> NSRect {
         let maxWidth = max(WindowPlacement.minimumSize.width, screen.visibleFrame.width - WindowPlacement.margin * 2)
         let maxHeight = max(WindowPlacement.minimumSize.height, screen.visibleFrame.height - WindowPlacement.margin * 2)
         let constrainedSize = NSSize(width: min(currentSize.width, maxWidth), height: min(currentSize.height, maxHeight))
-        return WindowPlacement.bottomRightFrame(on: screen, size: constrainedSize)
+        return WindowPlacement.bottomFrame(on: screen, corner: activeSettings.defaultWindowCorner, size: constrainedSize)
     }
 
     private func applyWindowBehaviorSettings(repositionToPreferredScreen: Bool) {
@@ -561,7 +562,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
         } else if repositionToPreferredScreen,
                   let preferredScreen = Self.resolvePreferredScreen(from: activeSettings)
         {
-            let target = Self.frameOnScreenBottomRight(screen: preferredScreen, currentSize: window.frame.size)
+            let target = frameOnScreenBottomCorner(screen: preferredScreen, currentSize: window.frame.size)
             window.setFrame(target, display: true, animate: true)
             saveCurrentState(isVisible: window.isVisible)
         }
@@ -1546,8 +1547,32 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
     public func applyMinimalBottomRightPlacement() {
         guard let window else { return }
         guard let screen = Self.resolvePreferredScreen(from: activeSettings) ?? NSScreen.main ?? NSScreen.screens.first else { return }
-        let frame = WindowPlacement.bottomRightFrame(on: screen, size: WindowPlacement.minimumSize)
+        let frame = WindowPlacement.bottomFrame(on: screen, corner: activeSettings.defaultWindowCorner, size: WindowPlacement.minimumSize)
         window.setFrame(frame, display: true, animate: true)
+    }
+
+    public func reconcileScreenPlacementAfterLayoutChange() {
+        guard let window else { return }
+        guard let screen = Self.resolvePreferredScreen(from: activeSettings)
+            ?? NSScreen.main
+            ?? NSScreen.screens.first
+        else {
+            return
+        }
+
+        if activeSettings.floatingWindowEnabled {
+            let targetFrame = frameOnScreenBottomCorner(screen: screen, currentSize: window.frame.size)
+            window.setFrame(targetFrame, display: true, animate: false)
+        } else {
+            let targetFrame = WindowPlacement.bottomFrame(
+                on: screen,
+                corner: activeSettings.defaultWindowCorner,
+                size: WindowPlacement.minimumSize
+            )
+            window.setFrame(targetFrame, display: true, animate: false)
+        }
+
+        saveCurrentState(isVisible: window.isVisible)
     }
 
     public func moveWindowToScreen(_ screenIndex: Int, persistPreference: Bool) {
@@ -1555,7 +1580,7 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
         let screens = NSScreen.screens
         guard screenIndex >= 0, screenIndex < screens.count else { return }
 
-        let targetFrame = Self.frameOnScreenBottomRight(screen: screens[screenIndex], currentSize: window.frame.size)
+        let targetFrame = frameOnScreenBottomCorner(screen: screens[screenIndex], currentSize: window.frame.size)
         window.setFrame(targetFrame, display: true, animate: true)
 
         if persistPreference {
@@ -4035,8 +4060,15 @@ public final class RollWindowController: NSWindowController, NSWindowDelegate, N
         }
 
         isAdjustingWindowHeight = true
+        let targetX: CGFloat
+        switch activeSettings.defaultWindowCorner {
+        case .bottomLeft:
+            targetX = screen.visibleFrame.minX + WindowPlacement.margin
+        case .bottomRight:
+            targetX = screen.visibleFrame.maxX - currentFrame.width - WindowPlacement.margin
+        }
         let newFrame = NSRect(
-            x: currentFrame.maxX - currentFrame.width,
+            x: targetX,
             y: currentFrame.minY,
             width: currentFrame.width,
             height: targetHeight
